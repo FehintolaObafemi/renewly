@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { januaryOffsetMinutes, TIME_ZONES, setTimeZone } from '../test/timeZones';
-import { isIsoDate, parseIsoDate, todayIso, toIsoDate } from './dates';
+import {
+  daysBetween,
+  formatDate,
+  formatRelativeDay,
+  isIsoDate,
+  parseIsoDate,
+  todayIso,
+  toIsoDate,
+} from './dates';
 
 describe('isIsoDate', () => {
   it.each(['2025-01-31', '2024-02-29', '1999-12-31', '2025-12-01'])('accepts %s', (value) => {
@@ -60,6 +68,63 @@ describe('todayIso', () => {
 
   it('defaults to the current moment', () => {
     expect(isIsoDate(todayIso())).toBe(true);
+  });
+});
+
+describe('daysBetween', () => {
+  it.each([
+    ['2025-06-15', '2025-06-15', 0],
+    ['2025-06-15', '2025-06-16', 1],
+    ['2025-06-15', '2025-06-29', 14],
+    ['2025-06-15', '2025-06-14', -1],
+    ['2024-02-28', '2024-03-01', 2],
+    ['2025-02-28', '2025-03-01', 1],
+    ['2025-12-31', '2026-01-01', 1],
+    ['2025-01-01', '2026-01-01', 365],
+    ['2024-01-01', '2025-01-01', 366],
+  ])('counts from %s to %s as %i days', (from, to, days) => {
+    expect(daysBetween(from, to)).toBe(days);
+  });
+
+  it('counts whole days across a daylight-saving change', () => {
+    setTimeZone('America/Los_Angeles');
+    // Clocks go forward on 9 March 2025 and back on 2 November 2025.
+    expect(daysBetween('2025-03-08', '2025-03-10')).toBe(2);
+    expect(daysBetween('2025-11-01', '2025-11-03')).toBe(2);
+  });
+
+  it('throws a RangeError for a malformed date', () => {
+    expect(() => daysBetween('2025-06-15', 'tomorrow')).toThrow(RangeError);
+  });
+});
+
+describe('formatDate', () => {
+  it('writes the weekday, day, month and year', () => {
+    expect(formatDate('2026-12-15', 'en-US')).toBe('Tue, Dec 15, 2026');
+    expect(formatDate('2024-02-29', 'en-US')).toBe('Thu, Feb 29, 2024');
+  });
+
+  it('follows the locale it is given', () => {
+    expect(formatDate('2026-12-15', 'en-GB')).toBe('Tue, 15 Dec 2026');
+  });
+
+  it.each(TIME_ZONES)('shows the same day in the %s time zone', (timeZone) => {
+    setTimeZone(timeZone);
+    expect(formatDate('2025-01-01', 'en-US')).toBe('Wed, Jan 1, 2025');
+    expect(formatDate('2025-12-31', 'en-US')).toBe('Wed, Dec 31, 2025');
+  });
+});
+
+describe('formatRelativeDay', () => {
+  it.each([
+    [0, 'today'],
+    [1, 'tomorrow'],
+    [2, 'in 2 days'],
+    [14, 'in 14 days'],
+    [-1, 'yesterday'],
+    [-3, '3 days ago'],
+  ])('says %i days as "%s"', (days, text) => {
+    expect(formatRelativeDay(days, 'en-US')).toBe(text);
   });
 });
 

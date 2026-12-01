@@ -1,4 +1,4 @@
-import { format, isValid, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, isValid, parseISO } from 'date-fns';
 
 /**
  * A calendar date written as `YYYY-MM-DD`, with no time and no time zone.
@@ -33,4 +33,27 @@ export function toIsoDate(date: Date): IsoDate {
 /** Today's date on the user's own calendar. Pass `now` in tests. */
 export function todayIso(now: Date = new Date()): IsoDate {
   return toIsoDate(now);
+}
+
+/** Whole calendar days from `from` to `to`: 1 for tomorrow, 0 for the same day, negative for the past. */
+export function daysBetween(from: IsoDate, to: IsoDate): number {
+  return differenceInCalendarDays(parseIsoDate(to), parseIsoDate(from));
+}
+
+/**
+ * A date for people: "Tue, Dec 15, 2026" in US English. Pass `locale` to fix the format
+ * (tests do); leave it out to follow the device.
+ */
+export function formatDate(value: IsoDate, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(parseIsoDate(value));
+}
+
+/** A number of days as people say it: "today", "tomorrow", "in 14 days", "3 days ago". */
+export function formatRelativeDay(days: number, locale?: string): string {
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
 }
