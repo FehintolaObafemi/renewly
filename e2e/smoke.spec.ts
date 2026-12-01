@@ -160,7 +160,7 @@ test('fits every screen without scrolling sideways', async ({ page }) => {
 
 test('keeps the last content clear of the navigation', async ({ page }) => {
   await page.goto('./#/subscriptions/new');
-  const lastLink = page.getByRole('link', { name: 'Back to subscriptions' });
+  const lastLink = page.getByRole('link', { name: 'Cancel', exact: true });
   await lastLink.scrollIntoViewIfNeeded();
 
   const linkBox = await lastLink.boundingBox();

@@ -1,8 +1,12 @@
-import { Link } from 'react-router';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { CheckIcon } from '../components/icons';
 import { Logo } from '../components/Logo';
-import { mutedTextClass, primaryButtonClass } from '../components/styles';
+import { ErrorMessage } from '../components/StateMessages';
+import { mutedTextClass, primaryButtonClass, secondaryButtonClass } from '../components/styles';
+import { loadDemoData } from '../db/subscriptionRepository';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
+import { noticeState } from '../lib/navigationState';
 
 const PROMISES = [
   {
@@ -22,6 +26,20 @@ const PROMISES = [
 /** First-run screen. It stands alone, outside the app shell, so it has no navigation. */
 export function WelcomePage() {
   useDocumentTitle('Welcome');
+  const navigate = useNavigate();
+  const [demo, setDemo] = useState<'idle' | 'loading' | 'failed'>('idle');
+
+  async function handleLoadDemoData() {
+    setDemo('loading');
+    try {
+      const count = await loadDemoData();
+      void navigate('/subscriptions', {
+        state: noticeState(`Demo data loaded: ${count} subscriptions to explore`),
+      });
+    } catch {
+      setDemo('failed');
+    }
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center px-6 py-12">
@@ -44,11 +62,31 @@ export function WelcomePage() {
         ))}
       </ul>
 
-      <div className="mt-10">
+      <div className="mt-10 flex flex-wrap gap-3">
         <Link to="/" className={primaryButtonClass}>
           Go to the dashboard
         </Link>
+        <button
+          type="button"
+          disabled={demo === 'loading'}
+          onClick={() => void handleLoadDemoData()}
+          className={secondaryButtonClass}
+        >
+          {demo === 'loading' ? 'Loading demo data…' : 'Load demo data'}
+        </button>
       </div>
+      <p className={`mt-3 text-sm ${mutedTextClass}`}>
+        Demo data adds 15 example subscriptions to look around with. You can delete them at any
+        time.
+      </p>
+      {demo === 'failed' ? (
+        <div className="mt-4">
+          <ErrorMessage>
+            Could not load the demo data. Check that this browser lets the site store data, then try
+            again.
+          </ErrorMessage>
+        </div>
+      ) : null}
     </main>
   );
 }
