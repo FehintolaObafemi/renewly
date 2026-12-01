@@ -89,6 +89,9 @@ goes through a branch and a pull request.
   in two projects: `desktop` (1280px) and `mobile` (375px). Not in CI until M8, per the spec.
 - Keep binary files out of the repository: pushes may have to go through the GitHub API,
   which only takes text. The only icon is an SVG.
+- The repository on GitHub uses the SHA-256 object format, so commit ids are 64 characters
+  long. Always start from `git clone`, which picks the format up. A repository made with a
+  plain `git init` is SHA-1 and cannot push to it.
 
 **Data model**
 
@@ -168,8 +171,11 @@ goes through a branch and a pull request.
   write), plus Workflows whenever a file under `.github/workflows` changes.
 - **GitHub Pages has to be switched on by hand**, once: repository Settings → Pages → Source:
   "GitHub Actions". The M1 token was not allowed to do it. Until then the Deploy workflow
-  fails at "Set up GitHub Pages". Re-run it afterwards (it also has a manual "Run workflow"
-  button).
+  fails at "Set up GitHub Pages", as its first run did; the install and build steps before
+  it passed. Re-run it afterwards (it also has a manual "Run workflow" button). The upload
+  and deploy steps have therefore never run yet.
+- The repository has no description yet (the M1 token could not change settings either). It
+  should read "Private, local-first subscription & bill tracker": repository page → About.
 - e2e tests are not run in CI yet (planned for M8). Locally: `npx playwright install chromium`
   once, then `npm run e2e`.
 - The web app manifest has only an SVG icon, so the app is not installable everywhere yet.
