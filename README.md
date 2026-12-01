@@ -8,8 +8,9 @@ your browser (IndexedDB), on your device. No analytics, no tracking, no external
 
 **Live app:** https://fehintolaobafemi.github.io/renewly/
 
-> **Status: early development.** The foundation is in place (milestone M1): the app shell, the
-> routes and the core date and cost logic. The screens themselves are still placeholders.
+> **Status: early development.** Subscriptions work (milestones M1 and M2): add, edit, pause,
+> cancel and delete them, search, filter and sort the list, or load demo data to look around.
+> The dashboard, calendar, import, insights and settings screens are still placeholders.
 > [SPEC.md](SPEC.md) is the full plan and [PROGRESS.md](PROGRESS.md) tracks what is built.
 
 ## Development
