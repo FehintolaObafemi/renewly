@@ -1,19 +1,14 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it } from 'vitest';
-import App, { AppRoutes } from './App';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import App from './App';
+import { db } from './db/db';
+import { pageHeading, renderApp as renderAt } from './test/app';
+import { resetDatabase } from './test/database';
+import { makeSubscription } from './test/factories';
 import { DARK_QUERY, stubMatchMedia } from './test/matchMedia';
 
-function renderAt(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRoutes />
-    </MemoryRouter>,
-  );
-}
-
-const pageHeading = () => screen.getByRole('heading', { level: 1 }).textContent;
+beforeEach(resetDatabase);
 
 /**
  * jsdom applies no CSS, so the desktop and the mobile shell are in the document at once:
@@ -49,7 +44,6 @@ describe('routes', () => {
     ['/', 'Dashboard'],
     ['/subscriptions', 'Subscriptions'],
     ['/subscriptions/new', 'Add subscription'],
-    ['/subscriptions/3f2b1c9e-8a4d-4e6f-9b1a-2c3d4e5f6a7b', 'Edit subscription'],
     ['/calendar', 'Calendar'],
     ['/import', 'Import'],
     ['/insights', 'Insights'],
@@ -60,6 +54,24 @@ describe('routes', () => {
   ])('%s shows "%s"', (path, title) => {
     renderAt(path);
     expect(pageHeading()).toBe(title);
+  });
+
+  it('/subscriptions/:id shows the form for that subscription', async () => {
+    const netflix = makeSubscription({ name: 'Netflix' });
+    await db.subscriptions.add(netflix);
+    renderAt(`/subscriptions/${netflix.id}`);
+
+    expect(await screen.findByRole('form', { name: 'Edit subscription' })).toBeInTheDocument();
+    expect(pageHeading()).toBe('Edit subscription');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Netflix');
+  });
+
+  it('/subscriptions/:id says so when there is no such subscription', async () => {
+    renderAt('/subscriptions/3f2b1c9e-8a4d-4e6f-9b1a-2c3d4e5f6a7b');
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Subscription not found' }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -267,19 +279,22 @@ describe('welcome screen', () => {
 });
 
 describe('placeholder screens', () => {
-  it.each([
-    '/',
-    '/subscriptions',
-    '/subscriptions/new',
-    '/calendar',
-    '/import',
-    '/insights',
-    '/settings',
-  ])('%s says what is coming', (path) => {
-    renderAt(path);
-    const comingSoon = screen.getByRole('region', { name: 'Coming soon' });
-    expect(within(comingSoon).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
-  });
+  it.each(['/', '/calendar', '/import', '/insights', '/settings'])(
+    '%s says what is coming',
+    (path) => {
+      renderAt(path);
+      const comingSoon = screen.getByRole('region', { name: 'Coming soon' });
+      expect(within(comingSoon).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
+    },
+  );
+
+  it.each(['/subscriptions', '/subscriptions/new', '/welcome'])(
+    '%s is no longer a placeholder',
+    (path) => {
+      renderAt(path);
+      expect(screen.queryByRole('region', { name: 'Coming soon' })).not.toBeInTheDocument();
+    },
+  );
 
   it('goes from the subscriptions list to the add form and back', async () => {
     const user = userEvent.setup();
@@ -288,7 +303,7 @@ describe('placeholder screens', () => {
     await user.click(screen.getByRole('link', { name: 'Add subscription' }));
     expect(pageHeading()).toBe('Add subscription');
 
-    await user.click(screen.getByRole('link', { name: 'Back to subscriptions' }));
+    await user.click(await screen.findByRole('link', { name: 'Cancel' }));
     expect(pageHeading()).toBe('Subscriptions');
   });
 
