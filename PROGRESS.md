@@ -25,7 +25,8 @@ goes through a branch and a pull request.
       are green (441 unit and component tests). `npm run e2e` is green as well (10 smoke tests,
       each at 1280px and at 375px), and `npm run dev` and `npm run preview` serve the app.
 - [x] Deploy workflow present: `.github/workflows/deploy.yml` builds and publishes to GitHub Pages
-      on every push to `main`. It cannot succeed until Pages is switched on: see "Known issues".
+      on every push to `main`. Pages is switched on (Source: "GitHub Actions") and the site is
+      at https://fehintolaobafemi.github.io/renewly/.
 
 ### What was built
 
@@ -169,13 +170,11 @@ goes through a branch and a pull request.
   and a personal access token the owner supplied for that session. Until the integration is
   given write access, each session needs such a token: Contents and Pull requests (read and
   write), plus Workflows whenever a file under `.github/workflows` changes.
-- **GitHub Pages has to be switched on by hand**, once: repository Settings → Pages → Source:
-  "GitHub Actions". The M1 token was not allowed to do it. Until then the Deploy workflow
-  fails at "Set up GitHub Pages", as its first run did; the install and build steps before
-  it passed. Re-run it afterwards (it also has a manual "Run workflow" button). The upload
-  and deploy steps have therefore never run yet.
-- The repository has no description yet (the M1 token could not change settings either). It
-  should read "Private, local-first subscription & bill tracker": repository page → About.
+- **The GitHub tools cannot read single files here either.** `get_file_contents` on a file
+  fails with "malformed Git blob SHA", because the tools do not expect SHA-256 ids. Listing
+  branches, directories, commits and pull requests works. Read files from a `git clone`.
+- The repository has no description yet. It should read "Private, local-first subscription &
+  bill tracker": repository page → About. The M1 token could not change repository settings.
 - e2e tests are not run in CI yet (planned for M8). Locally: `npx playwright install chromium`
   once, then `npm run e2e`.
 - The web app manifest has only an SVG icon, so the app is not installable everywhere yet.
