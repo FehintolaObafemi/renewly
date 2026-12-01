@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+/*
+ * Dark styles follow the data-theme attribute that useTheme sets on <html>, not the
+ * device's colour scheme directly, so that a theme picked in Settings can override it.
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@layer base {
+  html {
+    @apply bg-slate-50;
+    color-scheme: light;
+  }
+
+  html[data-theme='dark'] {
+    @apply bg-slate-950;
+    color-scheme: dark;
+  }
+
+  /*
+   * Until the app has started there is no data-theme yet. Follow the device for those
+   * first few milliseconds so that nobody using dark mode sees a white flash.
+   */
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme]) {
+      @apply bg-slate-950;
+      color-scheme: dark;
+    }
+  }
+
+  body {
+    @apply min-h-dvh bg-slate-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100;
+  }
+
+  /* One clearly visible keyboard focus ring for every interactive element. */
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-teal-700 dark:outline-teal-300;
+  }
+}

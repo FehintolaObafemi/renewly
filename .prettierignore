@@ -1,0 +1,11 @@
+# SPEC.md is the source of truth and must stay byte-for-byte as written.
+SPEC.md
+
+package-lock.json
+node_modules
+dist
+dev-dist
+coverage
+test-results
+playwright-report
+blob-report
