@@ -8,8 +8,8 @@ made on the way, known issues and what to do next. Update it at the end of every
 | M1 Foundation             | Done        |
 | M2 Subscriptions          | Done        |
 | M3 Dashboard              | Done        |
-| M4 Calendar and reminders | Next        |
-| M5 CSV import             | Not started |
+| M4 Calendar and reminders | Done        |
+| M5 CSV import             | Next        |
 | M6 Settings and data      | Not started |
 | M7 Insights               | Not started |
 | M8 PWA and polish         | Not started |
@@ -18,14 +18,14 @@ made on the way, known issues and what to do next. Update it at the end of every
 
 Read this before trying to push anything.
 
-- **The GitHub tools cannot write to this repository.** In the M1, M2 and M3 sessions the
-  GitHub integration answered 403 "Resource not accessible by integration" to every write:
-  creating the repository, creating a branch, pushing a file. All three milestones were
-  pushed with git and a fine-grained personal access token that the owner supplied, and the
-  M2 and M3 pull requests were opened and squash-merged through the GitHub REST API with the
-  same token. Until the integration is given write access, a session needs such a token:
-  Contents and Pull requests (read and write), plus Workflows whenever a file under
-  `.github/workflows` changes.
+- **The GitHub tools cannot write to this repository.** In every session so far (M1 to M4)
+  the GitHub integration answered 403 "Resource not accessible by integration" to every
+  write: creating the repository, creating a branch, pushing a file. All four milestones
+  were pushed with git and a fine-grained personal access token that the owner supplied,
+  and the pull requests (M2, M3, M4) were opened and squash-merged through the GitHub REST
+  API with the same token. Until the integration is given write access, a session needs
+  such a token: Contents and Pull requests (read and write), plus Workflows whenever a file
+  under `.github/workflows` changes.
 - **The GitHub tools cannot read single files here either.** `get_file_contents` on a file
   fails with "malformed Git blob SHA", because the tools do not expect SHA-256 ids. Listing
   branches, directories, commits and pull requests works. Read files from a `git clone`.
@@ -36,6 +36,207 @@ Read this before trying to push anything.
   which only takes text. The only icon is an SVG.
 - Never put a token in a file, a commit or the git configuration. Pass it to git for one
   command at a time through the environment.
+
+## M4 Calendar and reminders
+
+Shipped through a pull request from the `m4-calendar-reminders` branch, squash-merged into
+`main`.
+
+### Acceptance criteria
+
+- [x] Unit tests parse the .ics and verify RRULEs. `src/lib/ics.test.ts` exports
+      subscriptions with `buildIcs` and reads the file back with a reader written for the
+      tests (`src/test/ics.ts`), which refuses a file that breaks the format: wrong line
+      endings, a line over 75 bytes, a character cut in half by folding, blocks that do not
+      close. Every event's RRULE is then checked twice. First against the rule that is
+      expected word for word, for each billing cycle and for the days that need care (the
+      29th, 30th and 31st, and 29 February). Then by working out the dates the rule
+      produces, the way RFC 5545 tells a calendar app to, and comparing them with the
+      dates Renewly itself expects (`chargeDatesBetween`): for every cycle, from start dates
+      on every kind of day over 15 months with a leap February in them, with and without
+      the billing day that `startDate` remembers, exported on the day, a day late, weeks
+      late and more than a year late. The reader is itself tested against the examples
+      printed in RFC 5545 (`src/test/ics.test.ts`).
+
+### What was built
+
+- **The calendar** (`/calendar`), which replaces the placeholder:
+  - **A month grid of charges**: a table with a column per day of the week, starting on
+    the day weeks start where the reader lives. Every charge still to come is on its day,
+    by name where there is room and as a coloured dot per charge on a phone. Today is
+    marked. The month's charges are counted and added up above the grid.
+  - **Click a day for details**: a day that has charges is a button. Picking it lists
+    that day's charges next to the grid (under it on a phone) with the day's total; each
+    charge opens its subscription. The next day with a charge is picked to begin with.
+  - **Month by month**: next, previous and "Today". The calendar starts with the current
+    month and can be turned ten years ahead.
+  - An empty state, a "nothing is active" state and wording for a month without charges.
+- **`.ics` export, all or one**: "Add to your calendar" on the calendar screen downloads a
+  calendar file for every active subscription, or for the one chosen from a list. Each
+  subscription is one repeating all-day event with a reminder.
+- **Reminders**:
+  - **A banner inside the app**, above every screen, that names the charges due within
+    `reminderDaysBefore` days (three by default). It can be dismissed.
+  - **Notifications** through the browser's Notification API. Permission is asked for in
+    one place only, a button under Settings → Reminders. With permission, Renewly sends a
+    notification when it is opened and a charge is coming up, once per charge, recorded in
+    the settings' `notifiedKeys`.
+- **Core logic** (`src/lib`):
+  - `ics.ts`: `buildIcs`, `recurrenceRule`, `alarmTrigger`, `escapeIcsText`,
+    `foldIcsLine`, `icsFileName`.
+  - `calendar.ts`: `buildCalendarMonth`, `monthOf`, `shiftMonth`, `monthsBetween`,
+    `firstDayOfWeek`, `weekdayNames`.
+  - `reminders.ts`: `dueReminders` (which is `upcoming()` with the reminder period),
+    `reminderKey`, `claimReminderKeys`, `describeReminders`, `reminderBody`.
+  - `notifications.ts` (the browser's notifications behind three small functions) and
+    `download.ts` (`downloadTextFile`, which M6 can use for the JSON backup).
+  - `rollForward.ts` now exports `billingDayOfMonth` and `intervalInDays`, and `dates.ts`
+    has `formatLongDate`.
+- **Settings can be saved**: `updateSettings` and `claimReminders` in
+  `src/db/settingsRepository.ts`.
+- `upcoming()`, which the spec lists under this milestone, was built in M3 and is used here
+  as it is.
+
+### Definition of done
+
+- Lint, typecheck, tests and build are green: 47 test files, 1718 tests.
+- No console errors: every e2e test fails on a console error, a failed request or a request
+  to another origin. `npm run e2e` is green: 37 tests, each at 1280px and at 375px.
+- Works at 375px and 1280px: the e2e tests run at both sizes, and the calendar is also
+  checked at 320, 480, 640, 768, 900, 1024 and 1536px for sideways scrolling, for anything
+  sticking out of its card and for days big enough to hit with a finger.
+- Keyboard accessible: an e2e test tabs through the calendar, checks the focus ring on
+  every stop, turns the month and picks a day with Enter; another dismisses the banner
+  from the keyboard. Where a press makes its own button go away or become unavailable,
+  the focus is looked after (see "Keyboard and screen readers" below). A one-off axe-core
+  scan of the calendar, the settings and the banner in eleven states, both themes and
+  three widths, found no violations.
+- Dark mode correct: checked by the same scan (contrast) and by an e2e test.
+
+### Key decisions
+
+**The calendar**
+
+- **The calendar looks ahead, like the rest of the app.** It shows charges from today on:
+  the days of the current month that have passed are empty, and there is no way back to
+  earlier months. Renewly knows when the next charge is, not which past charges really
+  happened (a subscription may have been paused, or cheaper, at the time). The screen says
+  "The calendar shows the charges still to come, so it starts today". The exported
+  calendar file starts on the next charge for the same reason.
+- **Only days with charges are buttons.** The grid is a plain table, so screen readers
+  announce the day of the week with each cell, and the keyboard stops only where there is
+  something to pick. A day button's name is the full date, the number of charges, their
+  total and their names; what is drawn in the cell is hidden from screen readers.
+- **Which month is on show and which day is picked live in the app shell's state**, like
+  the list filters, so they survive a trip to another screen and reset on reload. A
+  month that has slipped into the past while the app stayed open gives way to the
+  current one.
+- **The week starts where the device's locale says** (`Intl.Locale`'s week information),
+  with Sunday as the fallback where the browser cannot tell.
+- **A month's total is the same figure as its bar on the dashboard.** The component test
+  turns through the twelve months of the dashboard fixture and checks exactly that.
+- A day draws up to three names; with more, two names and "+2 more". On a narrow screen
+  it draws up to three dots and "+1". Both follow the room the grid has, not the screen
+  (container queries, as on the dashboard).
+
+**The calendar file**
+
+- **One all-day event per active subscription**, starting on its next charge
+  (`DTSTART;VALUE=DATE`, no end: such an event lasts its one day) and repeating for ever.
+  Paused and cancelled subscriptions are left out.
+- **The rules**: weekly `FREQ=WEEKLY`, monthly `FREQ=MONTHLY`, quarterly
+  `FREQ=MONTHLY;INTERVAL=3`, yearly `FREQ=YEARLY`, custom `FREQ=DAILY;INTERVAL=n`.
+- **Plans billed after the 28th need more than that.** A calendar app skips a month that
+  lacks the day (the standard says so), where Renewly uses the last day of the month. So
+  a plan billed on the 31st gets `BYMONTHDAY=-1`, one billed on the 30th
+  `BYMONTHDAY=28,29,30;BYSETPOS=-1` (the last of those days that the month has), one on
+  the 29th `BYMONTHDAY=28,29;BYSETPOS=-1`, and a yearly plan billed at the end of February
+  `FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1`. The billing day is the one `rollForward` uses
+  (`billingDayOfMonth`), so a plan stored as Feb 28 that started on the 31st is exported
+  as the 31st.
+- **The reminder goes off at 9 in the morning**, `reminderDaysBefore` days ahead. An
+  all-day event starts at midnight, and a trigger of exactly three days before would ring
+  at midnight. So the trigger is counted to 9:00: `-P2DT15H` for three days, `-PT15H` for
+  one, `PT9H` for the day itself. Apple's and Google's calendars write all-day reminders
+  the same way.
+- **The same id every time** (`UID:<subscription id>@renewly`), so that a calendar app
+  that looks at it can update an event instead of adding a second one.
+- Text is escaped (`\\`, `;`, `,`, line breaks), lines are folded at 75 bytes without
+  cutting a character in half, and every line ends with CR LF. Amounts are written the way
+  the device writes them on the day of the export. The cancel link goes in as `URL` and
+  in the description; the notes do not go in at all (a calendar is more easily shared than
+  Renewly is).
+- The events are marked `TRANSP:TRANSPARENT`, so a charge does not block the day as busy.
+- "All or one" is a list next to the download button: all active subscriptions, or any one
+  of them by name. Files are called `renewly-subscriptions.ics` and, say,
+  `renewly-netflix.ics`.
+
+**Reminders**
+
+- **The banner shows what is due; the notification is sent once.** The banner lists every
+  charge from today up to and including the day `reminderDaysBefore` days away, whenever
+  the app is open. It needs no permission. Dismissing it lasts until the app is opened
+  again and is remembered per charge, so a charge that comes within reach later still
+  gets its turn. A notification, in contrast, is recorded in `notifiedKeys` and never
+  repeated.
+- **Permission is only ever asked for by the button in Settings.** Nothing asks on its
+  own. There is no setting of Renewly's own for notifications: the browser's permission
+  is the switch, and Settings says how to block them again in the browser.
+- **When notifications are sent**: when the app opens, when the day changes while it is
+  open, when a subscription is added or changed, and the moment permission is given.
+  Several charges go into one notification ("3 charges are coming up").
+- **`notifiedKeys` holds one entry per charge**: `<subscription id>:<date>`. A reminder is
+  claimed in the database before it is shown, in one transaction, so two tabs opened
+  together send one notification between them. Entries for charges that have passed are
+  cleared out whenever a new one is added.
+- **Notifications go through the service worker when one is running.** Chrome on Android
+  shows them no other way, and they stay in the device's list after the tab is closed.
+  `public/notification-click.js`, which `vite.config.ts` adds to the generated service
+  worker, makes a click on one lead back to the app. Without a service worker (`npm run
+dev`, or plain http) the page shows the notification itself.
+- The number of days cannot be changed yet: that setting arrives with M6. Settings shows
+  the current value in words.
+
+**Keyboard and screen readers**
+
+- A button that cannot be used right now ("Previous month" and "Today" in the current
+  month) is marked `aria-disabled` rather than switched off. A switched-off button drops
+  the keyboard focus when a press on it makes it unavailable, as "Today" does to itself.
+- When a press removes its own button, the focus is moved on: to the screen after
+  dismissing the banner, to the answer after "Turn on notifications".
+- The month's name and the picked day's heading are announced when they change
+  (`aria-live`), because the buttons that change them are elsewhere on the page.
+- The banner is a region of its own ("Coming up") between the navigation and `<main>`, so
+  "Skip to main content" skips it too.
+
+**Tests**
+
+- `src/test/ics.ts` is the calendar-file reader: `parseIcs`, `expandRecurrence` and a few
+  helpers. It shares no code with `src/lib/ics.ts`. `expandRecurrence` knows the rule
+  parts Renewly writes and throws on any other, so a new kind of rule cannot go unchecked.
+- `src/test/notifications.ts` has `stubNotifications(permission)` and
+  `stubServiceWorker()`: stand-ins that behave like a browser's (no permission, no
+  notification) and record what they are asked to show.
+- `src/reminders.test.tsx` tests the banner and the notifications through the whole app.
+- To catch a download in a component test:
+  `vi.spyOn(download, 'downloadTextFile').mockImplementation(() => undefined)`.
+- **The e2e tests now run in the full Chromium, in its new headless mode**
+  (`channel: 'chromium'` in `playwright.config.ts`). The "headless shell" that Playwright
+  uses by default has no notifications. `npx playwright install chromium` installs both.
+  In that browser a test can allow notifications (`context.grantPermissions`) and read
+  the ones on show (`registration.getNotifications()`); without permission the browser
+  answers "no" to the question by itself.
+- One e2e assertion from M1 was wrong and passed by luck: a link to a subscription that
+  does not exist was expected to read "Edit subscription", which it does only until the
+  lookup finishes. It now expects "Subscription not found".
+- e2e helpers: `addSubscription(page, { name, amount, dueInDays })` is in
+  `e2e/support.ts`. Dates in e2e tests are always counted from today.
+- The tests were checked by breaking the code on purpose in about 250 places. Six breaks
+  went unnoticed at first and led to new tests. Four others change nothing that can be
+  observed.
+- The rules were also checked once against an implementation that is not ours: Python's
+  `dateutil` worked out the dates of 23,256 exported rules and agreed with Renewly on
+  every one. (Not part of the test suite: the stack has no Python.)
 
 ## M3 Dashboard
 
@@ -451,12 +652,33 @@ Pushed straight to `main`, as the first commits of a new repository.
 
 - The repository has no description yet. It should read "Private, local-first subscription &
   bill tracker": repository page → About. The tokens used so far could not change settings.
-- **A subscription in another currency is left out of every sum on the dashboard**, because
-  exchange rates cannot be entered until M6 (the form already offers every currency). The
-  dashboard says how many are left out and why. When M6 adds the rates table, reword the
+- **Reminders only happen while Renewly is open.** There is no server to push anything, so
+  a notification is sent when the app is opened (or left open overnight), not at the moment
+  a charge comes within reach. The calendar file is the way to be reminded without opening
+  the app: the calendar app does the reminding.
+- **Notifications cannot be turned off inside Renewly**, only in the browser's settings for
+  the site, and the number of days ahead cannot be changed until M6. If M6 adds a switch
+  for notifications, it needs a new setting: the data model has none.
+- **The calendar does not show the past.** Charges before today are not on it, and neither
+  are earlier months (see the M4 decisions).
+- **The arrow keys do not move between the days of the calendar.** Days with charges are
+  reached with Tab, one after the other. A grid with arrow-key navigation would be the next
+  step for the accessibility pass in M8.
+- **Calendar apps differ in what they make of the file.** Some ignore the reminder in an
+  imported event and apply their own default, and how well the rules for the 29th and 30th
+  (`BYSETPOS`) are supported varies. Importing the same file twice gives duplicates in apps
+  that do not look at the event's id. After a change in Renewly (a new price, another
+  date), the calendar app knows nothing of it until the file is exported and imported again.
+- If the browser fails to show a notification after the reminder was recorded, that
+  reminder is not tried again. The banner still shows the charge.
+- Notifications use the SVG icon, which not every system draws. Proper icons are M8.
+- **A subscription in another currency is left out of every sum** on the dashboard and the
+  calendar, because exchange rates cannot be entered until M6 (the form already offers
+  every currency). Both say what is left out. When M6 adds the rates table, reword the
   notice in `DashboardPage.tsx`, which now says that Settings "is still being built".
-- **The 12-month chart assumes that everything renews, at today's price, on every cycle.**
-  Subscriptions have no end date, and a free trial is charted like any other plan.
+- **The 12-month chart and the calendar assume that everything renews, at today's price,
+  on every cycle.** Subscriptions have no end date, and a free trial is treated like any
+  other plan.
 - The shares in the category list are rounded one by one and can add up to 99% or 101%.
 - The boxes that follow the pointer over a chart need a mouse or a tap. Keyboard and
   screen-reader users get the same figures from the list and the table instead.
@@ -475,12 +697,14 @@ Pushed straight to `main`, as the first commits of a new repository.
   would leave a blank page. Failed reads and writes are handled and reported, and the
   charts have a boundary of their own; this is about bugs. M8 ("error states") should add
   one around the routes.
-- The list filters reset on reload, by design (see the M2 decisions).
+- The list filters, the calendar's month and a dismissed reminder all reset on reload, by
+  design (see the M2 and M4 decisions).
 - A free trial is stored but not shown in the list. M7 covers trials that are ending.
-- The main JavaScript bundle is 455 kB (141 kB gzipped). The charts are separate files,
+- The main JavaScript bundle is 478 kB (148 kB gzipped). The charts are separate files,
   loaded on demand (see the M3 decisions).
 - e2e tests are not run in CI yet (planned for M8). Locally: `npx playwright install chromium`
-  once, then `npm run e2e`.
+  once, then `npm run e2e`. They need the full browser, not only the headless shell (see
+  the M4 decisions), so in CI install with `npx playwright install --with-deps chromium`.
 - The web app manifest has only an SVG icon, so the app is not installable everywhere yet.
   Proper icons are M8. To keep binary files out of the repository, generate PNG icons at
   build time from `public/favicon.svg` (for example with `@vite-pwa/assets-generator`)
@@ -493,29 +717,29 @@ Pushed straight to `main`, as the first commits of a new repository.
   checked by tests and by one-off axe-core scans instead.
 - There is no LICENSE file. That is the repository owner's decision.
 
-## Suggested next steps (M4 Calendar and reminders)
+## Suggested next steps (M5 CSV import)
 
-1. **Month grid.** `chargesBetween(subscriptions, firstDay, lastDay)` gives every charge of
-   a month; group them by `date`. It never lists a charge before a subscription's
-   `nextChargeDate`, so days that have passed come out empty. Decide whether the calendar
-   shows the past at all. If it should, the dates have to be walked back from
-   `nextChargeDate` towards `startDate`, which nothing does yet.
-2. **Click a day for details.** The row that the dashboard uses for a charge (`ChargeRow`
-   in `UpcomingCharges.tsx`) shows what a day's list needs. Move it to its own file and
-   share it.
-3. **`upcoming()` is built** (see M3). For reminders,
-   `upcoming(subscriptions, settings.reminderDaysBefore, today)` is exactly "charges within
-   reminderDaysBefore". A charge is identified by its subscription id and date, which makes
-   a natural entry for `notifiedKeys`.
-4. **`.ics` export** in `src/lib/ics.ts`: one VEVENT per subscription. Weekly is
-   `FREQ=WEEKLY`, monthly `FREQ=MONTHLY`, quarterly `FREQ=MONTHLY;INTERVAL=3`, yearly
-   `FREQ=YEARLY`, custom `FREQ=DAILY;INTERVAL=n`. A plan billed on the 29th to the 31st
-   needs `BYMONTHDAY=28,29,30,31;BYSETPOS=-1` cut down to its billing day, or calendars
-   will skip the short months. The alarm is `TRIGGER:-PnD`. The acceptance criterion wants
-   tests that parse the file: the stack has no iCalendar library, so write a small parser
-   in the test.
-5. **Settings need a way to be saved.** `settingsRepository` can only read. The permission
-   switch for notifications and `notifiedKeys` both need a `saveSettings`, and the Settings
-   screen is still a placeholder: M4 adds the notification control, M6 the rest.
-6. **Reminder banner** in the app shell, above the screens, and the Notification API on app
-   open. Ask for permission only when the person turns reminders on.
+1. **`detectRecurring(rows)`** in `src/lib`, with the fixtures the acceptance criterion
+   names: monthly, yearly, weekly and noise. The spec gives the rules: group by normalised
+   merchant, at least three charges at regular intervals (within three days) and similar
+   amounts (within 10%), infer the cycle, give a confidence from 0 to 1. Write the fixtures
+   and the expected answers by hand first, as for the dashboard.
+2. **Reading the CSV.** The stack has no CSV library, so this is a small parser of our own
+   in `src/lib`: quoted fields, commas and line breaks inside quotes, doubled quotes, a
+   semicolon or tab as the separator, CR LF, and a byte-order mark at the start. Read the
+   file with `file.text()`: nothing is uploaded anywhere.
+3. **Dates and amounts.** "Common formats" means at least `2025-06-19`, `06/19/2025`,
+   `19/06/2025`, `19.06.2025` and `Jun 19, 2025`, and amounts as `17.99`, `17,99`,
+   `1,234.56`, `1.234,56`, `-17.99`, `(17.99)` and with a currency sign. Day-first against
+   month-first has to be decided per file, from a row where only one reading is possible.
+   `parseAmount` in `money.ts` is for the form and deliberately refuses thousands
+   separators: the import needs its own, more forgiving reader.
+4. **Mapping the columns**, with a first guess from the header names and from what the
+   cells look like, and a way to correct it.
+5. **The review screen**: a row per series found, with a checkbox and editable name,
+   category and cycle. Import the selected ones through `addSubscription`, so that
+   everything goes through the same validation as the form. The next charge is the last
+   one found plus one cycle, which `addSubscription` then rolls forward to today or later.
+6. **`public/sample-statement.csv`**: add it to `includeAssets` in `vite.config.ts` so
+   that the service worker keeps it for offline use, and link to it from the import
+   screen. M8's e2e test imports this file.
