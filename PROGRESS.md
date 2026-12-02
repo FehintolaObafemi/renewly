@@ -99,7 +99,7 @@ Shipped through a pull request from the `m4-calendar-reminders` branch, squash-m
 
 ### Definition of done
 
-- Lint, typecheck, tests and build are green: 47 test files, 1718 tests.
+- Lint, typecheck, tests and build are green: 47 test files, 1722 tests.
 - No console errors: every e2e test fails on a console error, a failed request or a request
   to another origin. `npm run e2e` is green: 37 tests, each at 1280px and at 375px.
 - Works at 375px and 1280px: the e2e tests run at both sizes, and the calendar is also
@@ -141,9 +141,10 @@ Shipped through a pull request from the `m4-calendar-reminders` branch, squash-m
 
 **The calendar file**
 
-- **One all-day event per active subscription**, starting on its next charge
-  (`DTSTART;VALUE=DATE`, no end: such an event lasts its one day) and repeating for ever.
-  Paused and cancelled subscriptions are left out.
+- **One all-day event per active subscription**, on its next charge (`DTSTART` and `DTEND`
+  as plain dates, one day apart) and repeating for ever. The standard allows the end to be
+  left out, but not every calendar app then shows the event as lasting the day. Paused and
+  cancelled subscriptions are left out.
 - **The rules**: weekly `FREQ=WEEKLY`, monthly `FREQ=MONTHLY`, quarterly
   `FREQ=MONTHLY;INTERVAL=3`, yearly `FREQ=YEARLY`, custom `FREQ=DAILY;INTERVAL=n`.
 - **Plans billed after the 28th need more than that.** A calendar app skips a month that

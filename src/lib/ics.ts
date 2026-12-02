@@ -1,5 +1,6 @@
+import { addDays } from 'date-fns';
 import { describeCycle } from './cycles';
-import { formatRelativeDay, parseIsoDate, type IsoDate } from './dates';
+import { formatRelativeDay, parseIsoDate, toIsoDate, type IsoDate } from './dates';
 import { formatMoney } from './money';
 import { billingDayOfMonth, intervalInDays, rollForward, type ChargeSchedule } from './rollForward';
 import type { Subscription } from './schemas';
@@ -181,6 +182,10 @@ function eventLines(subscription: Subscription, options: IcsOptions): string[] {
   const { reminderDaysBefore, locale } = options;
   const price = formatMoney(amountCents, currency, locale);
   const cancelUrl = icsUri(subscription.cancelUrl);
+  const firstCharge = rollForward(subscription, options.today);
+  // An all-day event ends at the start of the next day. The standard lets the end be left
+  // out, but not every calendar app then shows the event as lasting the day.
+  const dayAfter = toIsoDate(addDays(parseIsoDate(firstCharge), 1));
 
   const description = [
     `${price} ${describeCycle(cycle, intervalDays)}`,
@@ -195,7 +200,8 @@ function eventLines(subscription: Subscription, options: IcsOptions): string[] {
     // adding a second one (in calendar apps that look at it).
     `UID:${subscription.id}@renewly`,
     `DTSTAMP:${icsTimestamp(options.now)}`,
-    `DTSTART;VALUE=DATE:${icsDate(rollForward(subscription, options.today))}`,
+    `DTSTART;VALUE=DATE:${icsDate(firstCharge)}`,
+    `DTEND;VALUE=DATE:${icsDate(dayAfter)}`,
     `RRULE:${recurrenceRule(subscription)}`,
     `SUMMARY:${escapeIcsText(`${name}: ${price}`)}`,
     `DESCRIPTION:${escapeIcsText(description.join('\n'))}`,

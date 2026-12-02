@@ -192,9 +192,25 @@ describe('buildIcs', () => {
         params: { VALUE: 'DATE' },
         value: '20250619',
       });
-      // No end and no duration: an all-day event then lasts its one day.
-      expect(hasProperty(event, 'DTEND')).toBe(false);
+      // It ends as the next day begins: the end of an event is not part of it.
+      expect(property(event, 'DTEND')).toEqual({
+        name: 'DTEND',
+        params: { VALUE: 'DATE' },
+        value: '20250620',
+      });
       expect(hasProperty(event, 'DURATION')).toBe(false);
+    });
+
+    it.each([
+      ['2025-06-30', '2025-07-01'],
+      ['2025-12-31', '2026-01-01'],
+      ['2028-02-28', '2028-02-29'],
+      ['2027-02-28', '2027-03-01'],
+    ])('lasts exactly one day when it starts on %s', (nextChargeDate, dayAfter) => {
+      const event = eventFor(plan('yearly', nextChargeDate), { today: '2025-06-01' });
+
+      expect(dateValue(event, 'DTSTART')).toBe(nextChargeDate);
+      expect(dateValue(event, 'DTEND')).toBe(dayAfter);
     });
 
     it('starts on the next charge that is not in the past when a stored date has fallen behind', () => {
