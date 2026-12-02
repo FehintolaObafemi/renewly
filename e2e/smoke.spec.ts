@@ -181,8 +181,10 @@ test('opens deep links and survives a reload, as it must on GitHub Pages', async
   await page.reload();
   await expect(pageHeading(page)).toHaveText('Calendar');
 
+  // A link to one subscription opens its screen. This one does not exist, and the screen
+  // says so once it has looked.
   await page.goto('./#/subscriptions/3f2b1c9e-8a4d-4e6f-9b1a-2c3d4e5f6a7b');
-  await expect(pageHeading(page)).toHaveText('Edit subscription');
+  await expect(pageHeading(page)).toHaveText('Subscription not found');
 
   await page.goBack();
   await expect(pageHeading(page)).toHaveText('Calendar');
