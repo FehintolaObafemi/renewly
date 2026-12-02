@@ -1,4 +1,6 @@
 import { useOutletContext } from 'react-router';
+import type { Notifications } from '../hooks/useNotifications';
+import type { CalendarView } from '../lib/calendar';
 import type { ListFilters } from '../lib/subscriptionList';
 
 /**
@@ -9,6 +11,14 @@ export interface ShellContext {
   /** How the list of subscriptions is searched, filtered and sorted. */
   listFilters: ListFilters;
   setListFilters: (filters: ListFilters) => void;
+  /** Which month the calendar shows and which of its days is picked. */
+  calendarView: CalendarView;
+  setCalendarView: (view: CalendarView) => void;
+  /**
+   * Whether the browser may show notifications, and the way to ask. Kept here because the
+   * shell sends the reminders and the settings screen asks for the permission.
+   */
+  notifications: Notifications;
 }
 
 /** For screens rendered inside the app shell. Throws anywhere else. */
