@@ -3,6 +3,7 @@ import { januaryOffsetMinutes, TIME_ZONES, setTimeZone } from '../test/timeZones
 import {
   daysBetween,
   formatDate,
+  formatLongDate,
   formatMonth,
   formatRelativeDay,
   formatShortDate,
@@ -149,6 +150,37 @@ describe('formatShortDate', () => {
   });
 });
 
+describe('formatLongDate', () => {
+  it('writes the weekday, the month and the day in full, without the year', () => {
+    expect(formatLongDate('2026-12-05', 'en-US')).toBe('Saturday, December 5');
+    expect(formatLongDate('2024-02-29', 'en-US')).toBe('Thursday, February 29');
+    expect(formatLongDate('2025-06-15', 'en-US')).toBe('Sunday, June 15');
+  });
+
+  it('follows the locale it is given', () => {
+    expect(formatLongDate('2026-12-05', 'en-GB')).toBe('Saturday 5 December');
+    expect(formatLongDate('2026-12-05', 'de-DE')).toBe('Samstag, 5. Dezember');
+  });
+
+  it('follows the device when no locale is given', () => {
+    expect(formatLongDate('2026-12-05')).toBe(
+      new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long' }).format(
+        new Date(2026, 11, 5),
+      ),
+    );
+  });
+
+  it('throws a RangeError for anything that is not a real date', () => {
+    expect(() => formatLongDate('2025-02-30', 'en-US')).toThrow(RangeError);
+  });
+
+  it.each(TIME_ZONES)('shows the same day in the %s time zone', (timeZone) => {
+    setTimeZone(timeZone);
+    expect(formatLongDate('2025-01-01', 'en-US')).toBe('Wednesday, January 1');
+    expect(formatLongDate('2025-12-31', 'en-US')).toBe('Wednesday, December 31');
+  });
+});
+
 describe('formatMonth', () => {
   it('writes the month and the year in full', () => {
     expect(formatMonth('2025-06-01', 'long', 'en-US')).toBe('June 2025');
@@ -200,6 +232,19 @@ describe('formatRelativeDay', () => {
     [-3, '3 days ago'],
   ])('says %i days as "%s"', (days, text) => {
     expect(formatRelativeDay(days, 'en-US')).toBe(text);
+  });
+
+  it('follows the locale it is given, each time it is asked', () => {
+    expect(formatRelativeDay(3, 'de-DE')).toBe('in 3 Tagen');
+    expect(formatRelativeDay(3, 'en-US')).toBe('in 3 days');
+    expect(formatRelativeDay(1, 'de-DE')).toBe('morgen');
+    expect(formatRelativeDay(1, 'fr-FR')).toBe('demain');
+  });
+
+  it('follows the device when no locale is given', () => {
+    expect(formatRelativeDay(5)).toBe(
+      new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }).format(5, 'day'),
+    );
   });
 });
 

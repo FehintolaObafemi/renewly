@@ -14,6 +14,9 @@ export default defineConfig({
   use: {
     baseURL: BASE_URL,
     browserName: 'chromium',
+    // The full browser in its new headless mode. The stripped-down "headless shell" that
+    // Playwright uses by default has no notifications, and the reminders need them.
+    channel: 'chromium',
     trace: 'on-first-retry',
   },
   projects: [

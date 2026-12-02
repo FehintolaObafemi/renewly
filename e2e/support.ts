@@ -48,3 +48,28 @@ export const isMobile = (page: Page) => (page.viewportSize()?.width ?? 0) < 768;
 /** How far the page can be scrolled sideways, in pixels. It should always be 0. */
 export const sidewaysOverflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+/** What the add form needs to be told. Everything else keeps its default. */
+export interface NewSubscription {
+  name: string;
+  amount: string;
+  /** The next charge is this many days from today. */
+  dueInDays: number;
+  category?: string;
+  /** The label of a billing cycle, such as "Yearly". Monthly when left out. */
+  cycle?: string;
+}
+
+/** Adds a subscription through the form, from wherever the app is, and ends on the list. */
+export async function addSubscription(page: Page, subscription: NewSubscription): Promise<void> {
+  const { name, amount, dueInDays, category = 'Streaming', cycle } = subscription;
+  await page.goto('./#/subscriptions/new');
+  await expect(pageHeading(page)).toHaveText('Add subscription');
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByLabel('Amount', { exact: true }).fill(amount);
+  if (cycle) await page.getByLabel('Billing cycle').selectOption(cycle);
+  await page.getByLabel('Next charge date').fill(dateInDays(dueInDays));
+  await page.getByLabel('Category').selectOption(category);
+  await page.getByRole('button', { name: 'Add subscription' }).click();
+  await expect(page.getByText(`${name} added`)).toBeVisible();
+}

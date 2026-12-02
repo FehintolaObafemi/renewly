@@ -12,6 +12,10 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg'],
+      workbox: {
+        // What happens when a reminder notification is clicked (public/notification-click.js).
+        importScripts: ['notification-click.js'],
+      },
       manifest: {
         name: 'Renewly',
         short_name: 'Renewly',

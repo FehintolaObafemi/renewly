@@ -51,5 +51,12 @@ export default defineConfig([
     files: ['**/*.js'],
     extends: [js.configs.recommended],
   },
+  {
+    // Loaded by the service worker, not by the page.
+    files: ['public/*.js'],
+    languageOptions: {
+      globals: globals.serviceworker,
+    },
+  },
   prettier,
 ]);

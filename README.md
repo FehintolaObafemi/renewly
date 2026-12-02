@@ -8,12 +8,15 @@ your browser (IndexedDB), on your device. No analytics, no tracking, no external
 
 **Live app:** https://fehintolaobafemi.github.io/renewly/
 
-> **Status: early development.** Subscriptions and the dashboard work (milestones M1 to M3). Add,
-> edit, pause, cancel and delete subscriptions, and search, filter and sort the list. The dashboard
-> adds them up: the cost per month and per year, every charge due in the next 30 days, spending by
-> category and the next 12 months. Load the demo data to look around. The calendar, import, insights
-> and settings screens are still placeholders. [SPEC.md](SPEC.md) is the full plan and
-> [PROGRESS.md](PROGRESS.md) tracks what is built.
+> **Status: early development.** Subscriptions, the dashboard and the calendar work (milestones M1
+> to M4). Add, edit, pause, cancel and delete subscriptions, and search, filter and sort the list.
+> The dashboard adds them up: the cost per month and per year, every charge due in the next 30
+> days, spending by category and the next 12 months. The calendar shows every coming charge on its
+> day and exports the charges to your own calendar app (.ics). Renewly reminds you of charges that
+> are a few days away, in the app and, if you allow it, with a notification when you open it. Load
+> the demo data to look around. The import, insights and most of the settings screens are still
+> placeholders. [SPEC.md](SPEC.md) is the full plan and [PROGRESS.md](PROGRESS.md) tracks what is
+> built.
 
 ## Development
 
@@ -59,6 +62,7 @@ ESLint + Prettier.
 | `src/pages`         | One component per screen                                 |
 | `src/hooks`         | React hooks                                              |
 | `src/test`          | Test setup and helpers                                   |
+| `public`            | Files served as they are, such as the icon               |
 | `e2e`               | Playwright end-to-end tests                              |
 | `.github/workflows` | CI (`ci.yml`) and GitHub Pages deployment (`deploy.yml`) |
 

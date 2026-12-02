@@ -3,7 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { makeSubscription } from '../test/factories';
 import { januaryOffsetMinutes, setTimeZone, TIME_ZONES } from '../test/timeZones';
 import { toIsoDate } from './dates';
-import { addCycles, chargeDatesBetween, rollForward, type ChargeSchedule } from './rollForward';
+import {
+  addCycles,
+  billingDayOfMonth,
+  chargeDatesBetween,
+  intervalInDays,
+  rollForward,
+  type ChargeSchedule,
+} from './rollForward';
 import type { Cycle } from './schemas';
 
 function schedule(
@@ -644,4 +651,77 @@ describe('chargeDatesBetween', () => {
       ).toEqual(['2024-09-08']);
     });
   });
+});
+
+describe('billingDayOfMonth', () => {
+  it.each([
+    ['2025-06-19', 19],
+    ['2025-06-01', 1],
+    ['2025-01-31', 31],
+    ['2025-02-28', 28],
+    ['2024-02-29', 29],
+  ])('is the day of the next charge, %s, when nothing says otherwise', (nextChargeDate, day) => {
+    expect(billingDayOfMonth(schedule('monthly', nextChargeDate))).toBe(day);
+  });
+
+  it('is the later day that startDate remembers when the next charge is on a month end', () => {
+    const stored = (startDate: string) => schedule('monthly', '2025-02-28', { startDate });
+
+    expect(billingDayOfMonth(stored('2024-01-31'))).toBe(31);
+    expect(billingDayOfMonth(stored('2024-01-30'))).toBe(30);
+    expect(billingDayOfMonth(stored('2024-01-29'))).toBe(29);
+    expect(billingDayOfMonth(stored('2024-01-15'))).toBe(28);
+  });
+
+  it('is not changed by startDate when the next charge is not on a month end', () => {
+    expect(billingDayOfMonth(schedule('monthly', '2025-03-28', { startDate: '2024-01-31' }))).toBe(
+      28,
+    );
+  });
+
+  it('works the same for quarterly and yearly plans', () => {
+    expect(
+      billingDayOfMonth(schedule('quarterly', '2025-04-30', { startDate: '2024-01-31' })),
+    ).toBe(31);
+    expect(billingDayOfMonth(schedule('yearly', '2025-02-28', { startDate: '2020-02-29' }))).toBe(
+      29,
+    );
+  });
+
+  it('is the day every charge falls on or is cut back to', () => {
+    for (const startDate of ['2024-01-29', '2024-01-30', '2024-01-31']) {
+      const plan = schedule('monthly', '2025-02-28', { startDate });
+      const day = billingDayOfMonth(plan);
+      for (let count = 0; count < 14; count += 1) {
+        const charge = parseISO(addCycles(plan, count));
+        const lastDay = new Date(charge.getFullYear(), charge.getMonth() + 1, 0).getDate();
+        expect(charge.getDate()).toBe(Math.min(day, lastDay));
+      }
+    }
+  });
+
+  it('throws a RangeError for a date that is not a date', () => {
+    expect(() => billingDayOfMonth(schedule('monthly', '2025-02-30'))).toThrow(RangeError);
+  });
+});
+
+describe('intervalInDays', () => {
+  it('is 7 for a weekly plan', () => {
+    expect(intervalInDays(schedule('weekly', '2025-06-19'))).toBe(7);
+    expect(intervalInDays(schedule('weekly', '2025-06-19', { intervalDays: 3 }))).toBe(7);
+  });
+
+  it('is the number of days of a custom plan', () => {
+    expect(intervalInDays(everyDays(28, '2025-06-19'))).toBe(28);
+    expect(intervalInDays(everyDays(1, '2025-06-19'))).toBe(1);
+  });
+
+  it.each([undefined, 0, -7, 2.5, Number.NaN])(
+    'throws a RangeError for a custom plan with intervalDays %s',
+    (intervalDays) => {
+      expect(() => intervalInDays(schedule('custom', '2025-06-19', { intervalDays }))).toThrow(
+        RangeError,
+      );
+    },
+  );
 });

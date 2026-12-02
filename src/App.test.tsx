@@ -279,13 +279,13 @@ describe('welcome screen', () => {
 });
 
 describe('placeholder screens', () => {
-  it.each(['/calendar', '/import', '/insights', '/settings'])('%s says what is coming', (path) => {
+  it.each(['/import', '/insights', '/settings'])('%s says what is coming', (path) => {
     renderAt(path);
     const comingSoon = screen.getByRole('region', { name: 'Coming soon' });
     expect(within(comingSoon).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(['/', '/subscriptions', '/subscriptions/new', '/welcome'])(
+  it.each(['/', '/subscriptions', '/subscriptions/new', '/calendar', '/welcome'])(
     '%s is no longer a placeholder',
     (path) => {
       renderAt(path);

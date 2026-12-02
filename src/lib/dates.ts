@@ -66,6 +66,19 @@ export function formatShortDate(value: IsoDate, locale?: string): string {
 }
 
 /**
+ * A date written out in full but without its year, for a heading under a month that is
+ * already named: "Saturday, December 5" in US English. Pass `locale` to fix the format;
+ * leave it out to follow the device.
+ */
+export function formatLongDate(value: IsoDate, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  }).format(parseIsoDate(value));
+}
+
+/**
  * The month a date falls in: "June 2025" in US English, or just "Jun" with `width` "short"
  * (for the cramped labels under a chart). Pass `locale` to fix the format; leave it out to
  * follow the device.
@@ -80,7 +93,17 @@ export function formatMonth(
   return new Intl.DateTimeFormat(locale, options).format(parseIsoDate(value));
 }
 
+// Making a formatter is slow and a list of charges asks for one per row, so they are kept.
+// (Only this kind: a date formatter is tied to the time zone it was made in.)
+const relativeDayFormatters = new Map<string, Intl.RelativeTimeFormat>();
+
 /** A number of days as people say it: "today", "tomorrow", "in 14 days", "3 days ago". */
 export function formatRelativeDay(days: number, locale?: string): string {
-  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');
+  const key = locale ?? '';
+  let formatter = relativeDayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    relativeDayFormatters.set(key, formatter);
+  }
+  return formatter.format(days, 'day');
 }
