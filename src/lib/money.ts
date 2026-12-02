@@ -42,3 +42,18 @@ function formatterFor(currency: string, locale: string | undefined): Intl.Number
 export function formatMoney(amountCents: number, currency: string, locale?: string): string {
   return formatterFor(currency, locale).format(amountCents / 100);
 }
+
+/**
+ * Formats cents in as few characters as will do, for the scale of a chart: "$0", "$250",
+ * "$2.5", "$1.25K". From a thousand up it keeps two decimals at most, which is too coarse
+ * for a price: use `formatMoney` wherever the exact amount matters.
+ */
+export function formatMoneyCompact(amountCents: number, currency: string, locale?: string): string {
+  return new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    notation: 'compact',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amountCents / 100);
+}

@@ -3,7 +3,9 @@ import { januaryOffsetMinutes, TIME_ZONES, setTimeZone } from '../test/timeZones
 import {
   daysBetween,
   formatDate,
+  formatMonth,
   formatRelativeDay,
+  formatShortDate,
   isIsoDate,
   parseIsoDate,
   todayIso,
@@ -112,6 +114,79 @@ describe('formatDate', () => {
     setTimeZone(timeZone);
     expect(formatDate('2025-01-01', 'en-US')).toBe('Wed, Jan 1, 2025');
     expect(formatDate('2025-12-31', 'en-US')).toBe('Wed, Dec 31, 2025');
+  });
+});
+
+describe('formatShortDate', () => {
+  it('writes the weekday, day and month, without the year', () => {
+    expect(formatShortDate('2025-06-19', 'en-US')).toBe('Thu, Jun 19');
+    expect(formatShortDate('2024-02-29', 'en-US')).toBe('Thu, Feb 29');
+    expect(formatShortDate('2026-01-01', 'en-US')).toBe('Thu, Jan 1');
+  });
+
+  it('follows the locale it is given', () => {
+    expect(formatShortDate('2025-06-19', 'en-GB')).toBe('Thu 19 Jun');
+  });
+
+  it('follows the device when no locale is given', () => {
+    expect(formatShortDate('2025-06-19')).toBe(
+      new Intl.DateTimeFormat(undefined, {
+        weekday: 'short',
+        day: 'numeric',
+        month: 'short',
+      }).format(new Date(2025, 5, 19)),
+    );
+  });
+
+  it('throws a RangeError for anything that is not a real date', () => {
+    expect(() => formatShortDate('2025-02-30', 'en-US')).toThrow(RangeError);
+  });
+
+  it.each(TIME_ZONES)('shows the same day in the %s time zone', (timeZone) => {
+    setTimeZone(timeZone);
+    expect(formatShortDate('2025-01-01', 'en-US')).toBe('Wed, Jan 1');
+    expect(formatShortDate('2025-12-31', 'en-US')).toBe('Wed, Dec 31');
+  });
+});
+
+describe('formatMonth', () => {
+  it('writes the month and the year in full', () => {
+    expect(formatMonth('2025-06-01', 'long', 'en-US')).toBe('June 2025');
+    expect(formatMonth('2026-01-01', 'long', 'en-US')).toBe('January 2026');
+  });
+
+  it('writes just a few letters when asked for the short form', () => {
+    expect(formatMonth('2025-06-01', 'short', 'en-US')).toBe('Jun');
+    expect(formatMonth('2025-09-01', 'short', 'en-US')).toBe('Sep');
+  });
+
+  it('names the month of any day in it', () => {
+    expect(formatMonth('2025-06-30', 'long', 'en-US')).toBe('June 2025');
+    expect(formatMonth('2024-02-29', 'short', 'en-US')).toBe('Feb');
+  });
+
+  it('follows the locale it is given', () => {
+    expect(formatMonth('2025-06-01', 'long', 'de-DE')).toBe('Juni 2025');
+    expect(formatMonth('2025-03-01', 'short', 'fr-FR')).toBe('mars');
+  });
+
+  it('writes the long form, in the device’s language, unless told otherwise', () => {
+    expect(formatMonth('2025-06-01')).toBe(
+      new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(
+        new Date(2025, 5, 1),
+      ),
+    );
+  });
+
+  it('throws a RangeError for anything that is not a real date', () => {
+    expect(() => formatMonth('2025-06', 'long', 'en-US')).toThrow(RangeError);
+  });
+
+  it.each(TIME_ZONES)('names the same month in the %s time zone', (timeZone) => {
+    setTimeZone(timeZone);
+    expect(formatMonth('2025-01-01', 'long', 'en-US')).toBe('January 2025');
+    expect(formatMonth('2025-12-31', 'long', 'en-US')).toBe('December 2025');
+    expect(formatMonth('2025-03-01', 'short', 'en-US')).toBe('Mar');
   });
 });
 

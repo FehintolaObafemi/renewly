@@ -53,6 +53,33 @@ export function formatDate(value: IsoDate, locale?: string): string {
   }).format(parseIsoDate(value));
 }
 
+/**
+ * A date without its year, for lists that only look a few weeks ahead: "Thu, Jun 19" in US
+ * English. Pass `locale` to fix the format; leave it out to follow the device.
+ */
+export function formatShortDate(value: IsoDate, locale?: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(parseIsoDate(value));
+}
+
+/**
+ * The month a date falls in: "June 2025" in US English, or just "Jun" with `width` "short"
+ * (for the cramped labels under a chart). Pass `locale` to fix the format; leave it out to
+ * follow the device.
+ */
+export function formatMonth(
+  value: IsoDate,
+  width: 'long' | 'short' = 'long',
+  locale?: string,
+): string {
+  const options: Intl.DateTimeFormatOptions =
+    width === 'long' ? { month: 'long', year: 'numeric' } : { month: 'short' };
+  return new Intl.DateTimeFormat(locale, options).format(parseIsoDate(value));
+}
+
 /** A number of days as people say it: "today", "tomorrow", "in 14 days", "3 days ago". */
 export function formatRelativeDay(days: number, locale?: string): string {
   return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(days, 'day');

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { makeSubscription } from '../test/factories';
 import { januaryOffsetMinutes, setTimeZone, TIME_ZONES } from '../test/timeZones';
 import { toIsoDate } from './dates';
-import { addCycles, rollForward, type ChargeSchedule } from './rollForward';
+import { addCycles, chargeDatesBetween, rollForward, type ChargeSchedule } from './rollForward';
 import type { Cycle } from './schemas';
 
 function schedule(
@@ -448,5 +448,200 @@ describe('addCycles', () => {
 
   it.each([-1, 1.5, Number.NaN])('throws a RangeError for a count of %s', (count) => {
     expect(() => addCycles(schedule('monthly', '2025-01-31'), count)).toThrow(RangeError);
+  });
+});
+
+describe('chargeDatesBetween', () => {
+  it('lists a weekly plan once for every week, with both end days included', () => {
+    expect(
+      chargeDatesBetween(schedule('weekly', '2025-06-15'), '2025-06-15', '2025-07-13'),
+    ).toEqual(['2025-06-15', '2025-06-22', '2025-06-29', '2025-07-06', '2025-07-13']);
+  });
+
+  it('stops before a charge that falls one day after the last day', () => {
+    expect(
+      chargeDatesBetween(schedule('weekly', '2025-06-15'), '2025-06-15', '2025-07-12'),
+    ).toEqual(['2025-06-15', '2025-06-22', '2025-06-29', '2025-07-06']);
+  });
+
+  it('lists a plan billed on the 31st on the last day of shorter months', () => {
+    expect(
+      chargeDatesBetween(schedule('monthly', '2025-01-31'), '2025-01-01', '2025-06-30'),
+    ).toEqual(['2025-01-31', '2025-02-28', '2025-03-31', '2025-04-30', '2025-05-31', '2025-06-30']);
+  });
+
+  it('lists Feb 29 in a leap year', () => {
+    expect(
+      chargeDatesBetween(schedule('monthly', '2024-01-31'), '2024-02-01', '2024-03-31'),
+    ).toEqual(['2024-02-29', '2024-03-31']);
+  });
+
+  it('returns to the billing day that startDate remembers', () => {
+    const stored = schedule('monthly', '2025-02-28', { startDate: '2024-01-31' });
+    expect(chargeDatesBetween(stored, '2025-02-01', '2025-05-31')).toEqual([
+      '2025-02-28',
+      '2025-03-31',
+      '2025-04-30',
+      '2025-05-31',
+    ]);
+  });
+
+  it('lists a quarterly plan every three months', () => {
+    expect(
+      chargeDatesBetween(schedule('quarterly', '2024-11-30'), '2024-11-01', '2025-12-31'),
+    ).toEqual(['2024-11-30', '2025-02-28', '2025-05-30', '2025-08-30', '2025-11-30']);
+  });
+
+  it('lists a yearly plan once a year, on Feb 29 only when there is one', () => {
+    expect(
+      chargeDatesBetween(schedule('yearly', '2024-02-29'), '2024-01-01', '2028-12-31'),
+    ).toEqual(['2024-02-29', '2025-02-28', '2026-02-28', '2027-02-28', '2028-02-29']);
+  });
+
+  it('lists a custom plan every intervalDays days', () => {
+    expect(chargeDatesBetween(everyDays(10, '2025-06-21'), '2025-06-15', '2025-07-21')).toEqual([
+      '2025-06-21',
+      '2025-07-01',
+      '2025-07-11',
+      '2025-07-21',
+    ]);
+    expect(chargeDatesBetween(everyDays(1, '2025-02-27'), '2025-02-27', '2025-03-02')).toEqual([
+      '2025-02-27',
+      '2025-02-28',
+      '2025-03-01',
+      '2025-03-02',
+    ]);
+  });
+
+  it('never lists a charge before nextChargeDate, however early the period starts', () => {
+    expect(
+      chargeDatesBetween(schedule('monthly', '2025-07-05'), '2025-01-01', '2025-08-31'),
+    ).toEqual(['2025-07-05', '2025-08-05']);
+  });
+
+  it('skips ahead from a nextChargeDate that is before the period', () => {
+    expect(
+      chargeDatesBetween(schedule('monthly', '2025-01-15'), '2025-06-16', '2025-08-31'),
+    ).toEqual(['2025-07-15', '2025-08-15']);
+    expect(
+      chargeDatesBetween(schedule('weekly', '2020-01-01'), '2025-06-15', '2025-06-30'),
+    ).toEqual(['2025-06-18', '2025-06-25']);
+    expect(
+      chargeDatesBetween(schedule('monthly', '2025-01-31'), '2025-02-15', '2025-04-15'),
+    ).toEqual(['2025-02-28', '2025-03-31']);
+  });
+
+  it('counts a charge on the first day and on the last day of the period', () => {
+    const plan = schedule('monthly', '2025-06-15');
+    expect(chargeDatesBetween(plan, '2025-06-15', '2025-07-15')).toEqual([
+      '2025-06-15',
+      '2025-07-15',
+    ]);
+    expect(chargeDatesBetween(plan, '2025-06-16', '2025-07-14')).toEqual([]);
+  });
+
+  it('works for a period of a single day', () => {
+    const plan = schedule('weekly', '2025-06-15');
+    expect(chargeDatesBetween(plan, '2025-06-22', '2025-06-22')).toEqual(['2025-06-22']);
+    expect(chargeDatesBetween(plan, '2025-06-23', '2025-06-23')).toEqual([]);
+  });
+
+  it('is empty when the period ends before the first charge', () => {
+    expect(
+      chargeDatesBetween(schedule('yearly', '2025-08-18'), '2025-06-15', '2025-07-15'),
+    ).toEqual([]);
+  });
+
+  it('is empty when the period ends before it starts', () => {
+    expect(
+      chargeDatesBetween(schedule('weekly', '2025-06-15'), '2025-07-15', '2025-06-15'),
+    ).toEqual([]);
+    expect(
+      chargeDatesBetween(schedule('weekly', '2025-06-01'), '2025-06-20', '2025-06-10'),
+    ).toEqual([]);
+  });
+
+  it('agrees with walking every charge from nextChargeDate and keeping those in the period', () => {
+    for (const cycle of ['weekly', 'monthly', 'quarterly', 'yearly', 'custom'] as const) {
+      for (let offset = 0; offset < 731; offset += 13) {
+        const plan = schedule(cycle, toIsoDate(addDays(new Date(2023, 0, 1), offset)), {
+          intervalDays: cycle === 'custom' ? 17 : undefined,
+        });
+        for (const gap of [-40, 0, 1, 29, 400]) {
+          const from = toIsoDate(addDays(parseISO(plan.nextChargeDate), gap));
+          const to = toIsoDate(addDays(parseISO(from), 800));
+          const label = `${cycle} ${plan.nextChargeDate} from ${from}`;
+
+          // Slow but obviously right: one cycle after another from the very first charge.
+          const expected: string[] = [];
+          for (let count = 0; addCycles(plan, count) <= to; count += 1) {
+            const date = addCycles(plan, count);
+            if (date >= from) expected.push(date);
+          }
+
+          expect(expected.length, label).toBeGreaterThan(0);
+          expect(chargeDatesBetween(plan, from, to), label).toEqual(expected);
+          expect(expected[0], label).toBe(rollForward(plan, from));
+        }
+      }
+    }
+  });
+
+  it('accepts a stored subscription as it is', () => {
+    const gym = makeSubscription({
+      cycle: 'monthly',
+      startDate: '2024-01-31',
+      nextChargeDate: '2025-02-28',
+    });
+    expect(chargeDatesBetween(gym, '2025-02-28', '2025-04-30')).toEqual([
+      '2025-02-28',
+      '2025-03-31',
+      '2025-04-30',
+    ]);
+  });
+
+  it.each([undefined, 0, -7, 2.5, Number.NaN])(
+    'throws a RangeError for a custom cycle with intervalDays %s',
+    (intervalDays) => {
+      const broken = schedule('custom', '2025-06-01', { intervalDays });
+      expect(() => chargeDatesBetween(broken, '2025-06-01', '2025-06-30')).toThrow(RangeError);
+      expect(() => chargeDatesBetween(broken, '2025-06-15', '2025-06-30')).toThrow(RangeError);
+    },
+  );
+
+  it.each([
+    ['nextChargeDate', '2025-02-30', '2025-06-01', '2025-06-30'],
+    ['the first day', '2025-06-01', 'today', '2025-06-30'],
+    ['the last day', '2025-06-01', '2025-06-01', '30/06/2025'],
+  ])('throws a RangeError when %s is not a date', (_label, nextChargeDate, from, to) => {
+    expect(() => chargeDatesBetween(schedule('monthly', nextChargeDate), from, to)).toThrow(
+      RangeError,
+    );
+  });
+
+  describe.each(TIME_ZONES)('in the %s time zone', (timeZone, offsetMinutes) => {
+    it('gives the same answers as everywhere else', () => {
+      setTimeZone(timeZone);
+      expect(januaryOffsetMinutes()).toBe(offsetMinutes);
+
+      // Across the clock changes in the US (9 Mar 2025) and Europe (30 Mar 2025).
+      expect(
+        chargeDatesBetween(schedule('weekly', '2025-03-05'), '2025-03-01', '2025-04-02'),
+      ).toEqual(['2025-03-05', '2025-03-12', '2025-03-19', '2025-03-26', '2025-04-02']);
+      expect(
+        chargeDatesBetween(schedule('monthly', '2025-01-31'), '2025-02-01', '2025-04-30'),
+      ).toEqual(['2025-02-28', '2025-03-31', '2025-04-30']);
+      // Midnight does not exist on these days in Cairo (26 Apr 2024) and Santiago (8 Sep 2024).
+      expect(
+        chargeDatesBetween(schedule('monthly', '2024-03-26'), '2024-04-26', '2024-05-26'),
+      ).toEqual(['2024-04-26', '2024-05-26']);
+      expect(chargeDatesBetween(everyDays(7, '2024-09-01'), '2024-09-08', '2024-09-15')).toEqual([
+        '2024-09-08',
+        '2024-09-15',
+      ]);
+      expect(
+        chargeDatesBetween(schedule('yearly', '2023-09-08'), '2024-09-08', '2024-09-08'),
+      ).toEqual(['2024-09-08']);
+    });
   });
 });

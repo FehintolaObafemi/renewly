@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatAmountInput, formatMoney, parseAmount } from './money';
+import { formatAmountInput, formatMoney, formatMoneyCompact, parseAmount } from './money';
 import { MAX_AMOUNT_CENTS } from './schemas';
 
 describe('parseAmount', () => {
@@ -99,6 +99,51 @@ describe('formatMoney', () => {
   it('follows the device when no locale is given', () => {
     expect(formatMoney(1799, 'USD')).toBe(
       new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' }).format(17.99),
+    );
+  });
+});
+
+describe('formatMoneyCompact', () => {
+  it.each([
+    [0, '$0'],
+    [25, '$0.25'],
+    [250, '$2.5'],
+    [5000, '$50'],
+    [25000, '$250'],
+    [100000, '$1K'],
+    [125000, '$1.25K'],
+    [150000, '$1.5K'],
+    [2500000, '$25K'],
+    [250000000, '$2.5M'],
+    [10_000_000_000_000, '$100B'],
+  ])('shortens %i cents to %s', (cents, text) => {
+    expect(formatMoneyCompact(cents, 'USD', 'en-US')).toBe(text);
+  });
+
+  it('drops the zeros a price would keep, and anything past two decimals', () => {
+    expect(formatMoneyCompact(1000, 'USD', 'en-US')).toBe('$10');
+    expect(formatMoneyCompact(1050, 'USD', 'en-US')).toBe('$10.5');
+    expect(formatMoneyCompact(123456789, 'USD', 'en-US')).toBe('$1.23M');
+  });
+
+  it('uses the symbol of the currency it is given', () => {
+    expect(formatMoneyCompact(5000, 'EUR', 'en-US')).toBe('€50');
+    expect(formatMoneyCompact(150000, 'JPY', 'en-US')).toBe('¥1.5K');
+  });
+
+  it('follows the locale it is given', () => {
+    expect(formatMoneyCompact(5000, 'EUR', 'de-DE')).toBe('50\u00a0€');
+  });
+
+  it('follows the device when no locale is given', () => {
+    expect(formatMoneyCompact(150000, 'USD')).toBe(
+      new Intl.NumberFormat(undefined, {
+        style: 'currency',
+        currency: 'USD',
+        notation: 'compact',
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 2,
+      }).format(1500),
     );
   });
 });

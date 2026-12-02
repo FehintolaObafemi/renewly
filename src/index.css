@@ -6,6 +6,41 @@
  */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/*
+ * Colours for the charts, one per category. A chart is drawn as SVG, which takes a colour
+ * and not a class name, so these are CSS variables: the charts and their legends both read
+ * them. Each colour stands out from the card it is drawn on (3:1 or better) in its theme.
+ */
+:root {
+  --chart-surface: var(--color-white);
+  --chart-bar: var(--color-teal-700);
+  --category-streaming: var(--color-rose-600);
+  --category-software: var(--color-blue-600);
+  --category-music: var(--color-emerald-600);
+  --category-news: var(--color-amber-600);
+  --category-cloud: var(--color-sky-600);
+  --category-fitness: var(--color-orange-600);
+  --category-gaming: var(--color-violet-600);
+  --category-utilities: var(--color-teal-600);
+  --category-insurance: var(--color-fuchsia-600);
+  --category-other: var(--color-slate-500);
+}
+
+[data-theme='dark'] {
+  --chart-surface: var(--color-slate-900);
+  --chart-bar: var(--color-teal-400);
+  --category-streaming: var(--color-rose-400);
+  --category-software: var(--color-blue-400);
+  --category-music: var(--color-emerald-400);
+  --category-news: var(--color-amber-400);
+  --category-cloud: var(--color-sky-400);
+  --category-fitness: var(--color-orange-400);
+  --category-gaming: var(--color-violet-400);
+  --category-utilities: var(--color-teal-400);
+  --category-insurance: var(--color-fuchsia-400);
+  --category-other: var(--color-slate-400);
+}
+
 @layer base {
   html {
     @apply bg-slate-50;

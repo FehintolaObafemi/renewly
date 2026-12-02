@@ -7,8 +7,8 @@ made on the way, known issues and what to do next. Update it at the end of every
 | ------------------------- | ----------- |
 | M1 Foundation             | Done        |
 | M2 Subscriptions          | Done        |
-| M3 Dashboard              | Next        |
-| M4 Calendar and reminders | Not started |
+| M3 Dashboard              | Done        |
+| M4 Calendar and reminders | Next        |
 | M5 CSV import             | Not started |
 | M6 Settings and data      | Not started |
 | M7 Insights               | Not started |
@@ -18,13 +18,14 @@ made on the way, known issues and what to do next. Update it at the end of every
 
 Read this before trying to push anything.
 
-- **The GitHub tools cannot write to this repository.** In the M1 and M2 sessions the GitHub
-  integration answered 403 "Resource not accessible by integration" to every write: creating
-  the repository, creating a branch, pushing a file. Both milestones were pushed with git and
-  a fine-grained personal access token that the owner supplied, and the M2 pull request was
-  opened and squash-merged through the GitHub REST API with the same token. Until the
-  integration is given write access, a session needs such a token: Contents and Pull requests
-  (read and write), plus Workflows whenever a file under `.github/workflows` changes.
+- **The GitHub tools cannot write to this repository.** In the M1, M2 and M3 sessions the
+  GitHub integration answered 403 "Resource not accessible by integration" to every write:
+  creating the repository, creating a branch, pushing a file. All three milestones were
+  pushed with git and a fine-grained personal access token that the owner supplied, and the
+  M2 and M3 pull requests were opened and squash-merged through the GitHub REST API with the
+  same token. Until the integration is given write access, a session needs such a token:
+  Contents and Pull requests (read and write), plus Workflows whenever a file under
+  `.github/workflows` changes.
 - **The GitHub tools cannot read single files here either.** `get_file_contents` on a file
   fails with "malformed Git blob SHA", because the tools do not expect SHA-256 ids. Listing
   branches, directories, commits and pull requests works. Read files from a `git clone`.
@@ -35,6 +36,153 @@ Read this before trying to push anything.
   which only takes text. The only icon is an SVG.
 - Never put a token in a file, a commit or the git configuration. Pass it to git for one
   command at a time through the environment.
+
+## M3 Dashboard
+
+Shipped through a pull request from the `m3-dashboard` branch, squash-merged into `main`.
+
+### Acceptance criteria
+
+- [x] Figures match lib tests. `src/test/dashboardFixture.ts` holds twelve subscriptions
+      (every billing cycle, two currencies, one without an exchange rate, one paused, one
+      cancelled) and every figure the dashboard shows for them, worked out by hand with the
+      arithmetic written next to it. The lib tests (`dashboard.test.ts`, `upcoming.test.ts`)
+      check that the logic arrives at those figures, and `DashboardPage.test.tsx` renders the
+      screen from the same subscriptions and checks that the very same figures are on it:
+      both totals, the active count, all 13 charges of the next 30 days and their total, the
+      seven categories with their shares, and the twelve months. The demo data's totals
+      (239.29 a month, 2,871.55 a year, 13 active) are checked the same way at four levels:
+      `demoData.test.ts`, `dashboard.test.ts`, the component test and `e2e/dashboard.spec.ts`.
+
+### What was built
+
+- **The dashboard** (`/`), which replaces the placeholder:
+  - **Monthly total, yearly total and the number of active subscriptions**, with how many
+    more are paused or cancelled.
+  - **Next 30 days**: every charge from today up to and including the day 30 days from now,
+    soonest first, with its date, how far off it is and its amount, and the total. A weekly
+    subscription is listed once for every week. The first eight are shown; a button unfolds
+    the rest. Each charge links to its subscription.
+  - **Spending by category**: a donut, with the monthly total in the middle, and next to it
+    the same figures as a list (category, cost per month, share).
+  - **Next 12 months**: a bar chart of the charges still to come in each calendar month,
+    and the same figures as a table that unfolds under it.
+  - **Empty state** with the two ways to start (add a subscription, try the demo data), and
+    a "nothing is active" state for when everything is paused or cancelled.
+  - A notice when active subscriptions are left out because their currency has no exchange
+    rate, saying how many and in which currencies.
+- **Core logic** (`src/lib`):
+  - `upcoming(subscriptions, days, today)` from the spec, with `chargesBetween`,
+    `chargeInBase` and `totalCharges` (`upcoming.ts`). The spec lists `upcoming()` under M4
+    as well; it was needed here for the 30-day list, so M4 can use it as it is.
+  - `chargeDatesBetween(schedule, from, to)` in `rollForward.ts`: every charge date in a
+    period, with the same month-end rules as `rollForward`.
+  - `buildDashboard`, `spendByCategory`, `projectMonths` and `formatShare` (`dashboard.ts`).
+  - `roundScale` (`chartScale.ts`): round numbers for a chart's value axis.
+  - `formatShortDate`, `formatMonth` (`dates.ts`) and `formatMoneyCompact` (`money.ts`).
+- **Charts** with Recharts, loaded on demand: `CategoryDonut` and `ProjectionChart`, each
+  wrapped in a `ChartBoundary` so that a chart that fails to load cannot take the screen
+  down with it.
+
+### Definition of done
+
+- Lint, typecheck, tests and build are green: 37 test files, 1207 tests.
+- No console errors: every e2e test fails on a console error, a failed request or a request
+  to another origin. `npm run e2e` is green: 25 tests, each at 1280px and at 375px.
+- Works at 375px and 1280px: the e2e tests run at both sizes and check for sideways
+  scrolling and for anything cut off inside a card. The dashboard is also checked at 320,
+  480, 640, 768, 900, 1024 and 1536px, because 768px turned out to be the tightest (see
+  "Sizing" below), and by eye at all of these, with ordinary and with very large amounts.
+- Keyboard accessible: an e2e test tabs through the whole dashboard, checks the focus ring
+  on every stop and that none is inside a chart, and works both fold-out controls with
+  Enter. A one-off axe-core scan of the dashboard in five states (empty, demo data, demo
+  data with everything unfolded, a missing exchange rate, nothing active), in both themes
+  and at three widths, found no violations.
+- Dark mode correct: the chart colours have a light and a dark set. An e2e test checks that
+  bars, slices, axis labels and the legend change with the theme. Every chart colour
+  measures at least 3:1 against the card behind it, in both themes.
+
+### Key decisions
+
+**Figures**
+
+- **"The next 30 days" includes today and the day exactly 30 days away.** A charge due
+  today has not been forgotten yet, and "in 30 days" is within 30 days.
+  `upcoming(subscriptions, 0, today)` is what is charged today.
+- **Charges are counted from each subscription's stored `nextChargeDate`**, which the app
+  keeps current, and never from before it. Each one is priced at what the subscription
+  costs now. Trials and end dates are not modelled: a charge is assumed on every cycle.
+- **The totals and the category shares come from `normalize`** (every plan averaged per
+  month). **The 30-day list and the 12-month chart count real charges** on the days they
+  fall. So the two do not add up to each other, and are not meant to: a yearly plan is
+  1/12 of its price in the monthly total and one tall bar in the month it is charged.
+- **The 12-month chart covers twelve calendar months, starting with the current one, and
+  the current month only counts charges from today on.** The alternative, a full current
+  month, would need charges from before `nextChargeDate`, which the app does not know to
+  have happened. The screen says "June 2025 counts from today" so the short first bar is
+  not a surprise.
+- **Another currency is converted charge by charge and rounded once per charge**
+  (`chargeInBase`), so the rows of the 30-day list add up to its total, as the rows of
+  `normalize` add up to theirs.
+- **A currency without an exchange rate is never guessed.** Those subscriptions count as
+  active, are listed among the coming charges in their own currency marked "not in the
+  total", and are left out of every sum. The notice at the top says how many there are.
+  Rates cannot be entered until M6, and the notice says so.
+- **Shares are rounded one by one**, so they can add up to 99% or 101%. The alternative
+  (forcing 100%) can show two equal amounts with different shares. A share that would
+  round to 0% reads "<1%".
+- A category that costs nothing (only free, paused, cancelled or unconverted plans) is not
+  listed. Categories that cost the same keep the order of `CATEGORIES`.
+
+**Charts**
+
+- **The charts are pictures; the figures are text.** Each chart is hidden from assistive
+  technology (`aria-hidden`), has nothing the keyboard can stop on (Recharts'
+  `accessibilityLayer` is off) and sits next to the same figures as text: the category
+  list for the donut, the fold-out table for the bars. Hovering or tapping a slice or a bar
+  shows what it stands for, as an extra.
+- **Recharts is loaded on demand** (`React.lazy` in `CategoryBreakdown` and
+  `SpendingProjection`), so it is only downloaded when there is something to chart. The
+  charts and Recharts are 445 kB (129 kB gzipped) in three files of their own; the main
+  bundle grew by 14 kB to 455 kB. The service worker caches those files with the rest, so
+  the charts work offline.
+- **Chart colours are CSS variables** (`--category-*`, `--chart-bar`, `--chart-surface` in
+  `src/index.css`), with a light and a dark value each. SVG takes a colour, not a class
+  name, and this way the charts and the legend read the same variable.
+  `src/components/chartColors.ts` maps categories to them. Colour is never the only cue:
+  the legend is in the same order as the slices, clockwise from the top.
+- **The bar chart's scale is ours** (`roundScale`): Recharts' own choices were either odd
+  numbers ($85, $170, $255) or left a third of the chart empty. The charts count in cents
+  and label the scale with `formatMoneyCompact`.
+- Animation is off: nothing moves for people who prefer reduced motion, and tests need not
+  wait for it.
+- In jsdom there is no layout and no `ResizeObserver`, so `ResponsiveContainer` is given an
+  `initialDimension`. That is the size the charts have in component tests.
+
+**Sizing**
+
+- **The headline figures and the donut are laid out by the room they have, not by the
+  screen** (Tailwind's container queries: `@container`, `@2xl:`, `@md:`). Next to the
+  sidebar, a 768px screen leaves the dashboard 448px, less than a phone in landscape. With
+  screen breakpoints the three figures were squeezed side by side there and the yearly
+  total was cut off. Prefer container queries for anything inside the app shell.
+
+**Tests**
+
+- `src/test/dashboardFixture.ts` is the fixture described under the acceptance criterion.
+  Its "today" is 15 June 2025: use `freezeToday(2025, 6, 15)` with it.
+- To put settings in the database for a component test:
+  `db.settings.put(settingsSchema.parse({...}), SETTINGS_KEY)`.
+- The charts are tested through the SVG that Recharts draws (`.recharts-pie-sector path`,
+  `.recharts-bar-rectangle path`). A month without charges has no bar at all.
+- `e2e/support.ts` now holds what the specs share: the `test` that fails on console errors,
+  `dateInDays`, `pageHeading`, `isMobile` and `sidewaysOverflow`.
+- The e2e tests run on the real date, so nothing in them may depend on it. On the last days
+  of a month the demo data has no charge left in the current month, and its bar is missing:
+  the test counts 11 or 12 bars accordingly.
+- The tests were checked by breaking the code on purpose in about 130 places. Four breaks
+  went unnoticed at first and led to new tests. Six others change nothing a user could see
+  (charting shares instead of amounts draws the same donut, for example).
 
 ## M2 Subscriptions
 
@@ -117,8 +265,8 @@ Shipped through a pull request from the `m2-subscriptions` branch, squash-merged
   user's own subscriptions. It is priced in the base currency so totals need no exchange
   rates, and built to give later milestones something to find: overlap in Music and
   Streaming, little-used plans, price rises, a trial ending in five days, every category
-  and every cycle. After loading, the app opens the list. Once the dashboard exists (M3),
-  that is the better place to land.
+  and every cycle. After loading, the app opens the list (whether it should open the
+  dashboard instead is under "Known issues").
 - Ids come from `newId()`: `crypto.randomUUID()`, with a fallback for pages served over
   plain http (a phone on the same Wi-Fi during development), where it does not exist.
 
@@ -265,8 +413,8 @@ Pushed straight to `main`, as the first commits of a new repository.
   would be lost, so when `nextChargeDate` is the last day of its month and `startDate` has a
   later day-of-month, that day is used as the billing day. Only the day-of-month of
   `startDate` is read, and only for monthly, quarterly and yearly plans.
-- `addCycles(schedule, n)` gives the nth charge after `nextChargeDate`. It is the building
-  block for `upcoming()` in M4.
+- `addCycles(schedule, n)` gives the nth charge after `nextChargeDate`. To list every charge
+  in a period, use `chargeDatesBetween` (added in M3), which `upcoming()` is built on.
 - `normalize` counts charges per year as: weekly 52, monthly 12, quarterly 4, yearly 1,
   custom 365 / intervalDays. A custom interval of whole weeks counts in weeks (every 14 days
   is 26 a year), so "every 7 days" costs the same as "weekly". Monthly cost is yearly / 12.
@@ -303,6 +451,17 @@ Pushed straight to `main`, as the first commits of a new repository.
 
 - The repository has no description yet. It should read "Private, local-first subscription &
   bill tracker": repository page → About. The tokens used so far could not change settings.
+- **A subscription in another currency is left out of every sum on the dashboard**, because
+  exchange rates cannot be entered until M6 (the form already offers every currency). The
+  dashboard says how many are left out and why. When M6 adds the rates table, reword the
+  notice in `DashboardPage.tsx`, which now says that Settings "is still being built".
+- **The 12-month chart assumes that everything renews, at today's price, on every cycle.**
+  Subscriptions have no end date, and a free trial is charted like any other plan.
+- The shares in the category list are rounded one by one and can add up to 99% or 101%.
+- The boxes that follow the pointer over a chart need a mouse or a tap. Keyboard and
+  screen-reader users get the same figures from the list and the table instead.
+- Loading the demo data still opens the list of subscriptions, as in M2. The dashboard may
+  be the better place to land; decide with the first-run onboarding in M8.
 - **A deploy can discard what someone is typing.** The service worker uses `autoUpdate`,
   which reloads an open tab when a new version activates. Now that there are forms, a
   reload just after a deploy loses an unsaved subscription. Revisit in M8 (ask before
@@ -312,13 +471,14 @@ Pushed straight to `main`, as the first commits of a new repository.
   example by ignoring changes made on the day the subscription was created.
 - Price history entries cannot be edited or removed, and the demo data can only be removed
   one subscription at a time until M6 adds "wipe all data".
-- There is no error boundary yet: an unexpected error while drawing a screen would leave a
-  blank page. Failed reads and writes are handled and reported; this is about bugs. M8
-  ("error states") should add one around the routes.
+- There is no error boundary around the screens yet: an unexpected error while drawing one
+  would leave a blank page. Failed reads and writes are handled and reported, and the
+  charts have a boundary of their own; this is about bugs. M8 ("error states") should add
+  one around the routes.
 - The list filters reset on reload, by design (see the M2 decisions).
 - A free trial is stored but not shown in the list. M7 covers trials that are ending.
-- The JavaScript bundle is 441 kB (138 kB gzipped) now that Dexie, Zod and date-fns are in
-  use. Recharts arrives with M3: load the charts lazily.
+- The main JavaScript bundle is 455 kB (141 kB gzipped). The charts are separate files,
+  loaded on demand (see the M3 decisions).
 - e2e tests are not run in CI yet (planned for M8). Locally: `npx playwright install chromium`
   once, then `npm run e2e`.
 - The web app manifest has only an SVG icon, so the app is not installable everywhere yet.
@@ -333,18 +493,29 @@ Pushed straight to `main`, as the first commits of a new repository.
   checked by tests and by one-off axe-core scans instead.
 - There is no LICENSE file. That is the repository owner's decision.
 
-## Suggested next steps (M3 Dashboard)
+## Suggested next steps (M4 Calendar and reminders)
 
-1. Totals and active count: `normalize(subscriptions, settings)` with `useSubscriptions()`
-   and `useSettings()`. The active count is `items.length`. Show `missingRates` as a hint
-   to add exchange rates rather than hiding those subscriptions silently.
-2. Next-30-days list with its total: this needs `upcoming(days)` from the spec's core logic
-   (a weekly plan appears several times). Build it in `src/lib` on top of `addCycles`; M4
-   reuses it for the calendar.
-3. Charts: the spend-by-category donut and the 12-month projection with Recharts. Load them
-   with `React.lazy` so the first screen stays light, and give each chart a text
-   alternative (a table or list of the same figures).
-4. "Figures match lib tests": render the dashboard from the same fixtures the `normalize`
-   tests use and assert the same numbers on screen. `formatMoney` does the formatting.
-5. Empty state: link to "Add subscription" and to the demo data. Then send people to the
-   dashboard after loading the demo data, and from the welcome screen.
+1. **Month grid.** `chargesBetween(subscriptions, firstDay, lastDay)` gives every charge of
+   a month; group them by `date`. It never lists a charge before a subscription's
+   `nextChargeDate`, so days that have passed come out empty. Decide whether the calendar
+   shows the past at all. If it should, the dates have to be walked back from
+   `nextChargeDate` towards `startDate`, which nothing does yet.
+2. **Click a day for details.** The row that the dashboard uses for a charge (`ChargeRow`
+   in `UpcomingCharges.tsx`) shows what a day's list needs. Move it to its own file and
+   share it.
+3. **`upcoming()` is built** (see M3). For reminders,
+   `upcoming(subscriptions, settings.reminderDaysBefore, today)` is exactly "charges within
+   reminderDaysBefore". A charge is identified by its subscription id and date, which makes
+   a natural entry for `notifiedKeys`.
+4. **`.ics` export** in `src/lib/ics.ts`: one VEVENT per subscription. Weekly is
+   `FREQ=WEEKLY`, monthly `FREQ=MONTHLY`, quarterly `FREQ=MONTHLY;INTERVAL=3`, yearly
+   `FREQ=YEARLY`, custom `FREQ=DAILY;INTERVAL=n`. A plan billed on the 29th to the 31st
+   needs `BYMONTHDAY=28,29,30,31;BYSETPOS=-1` cut down to its billing day, or calendars
+   will skip the short months. The alarm is `TRIGGER:-PnD`. The acceptance criterion wants
+   tests that parse the file: the stack has no iCalendar library, so write a small parser
+   in the test.
+5. **Settings need a way to be saved.** `settingsRepository` can only read. The permission
+   switch for notifications and `notifiedKeys` both need a `saveSettings`, and the Settings
+   screen is still a placeholder: M4 adds the notification control, M6 the rest.
+6. **Reminder banner** in the app shell, above the screens, and the Notification API on app
+   open. Ask for permission only when the person turns reminders on.
