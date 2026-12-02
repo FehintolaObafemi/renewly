@@ -5,6 +5,7 @@ import {
   differenceInCalendarMonths,
   getDate,
   getDaysInMonth,
+  isAfter,
   isBefore,
   isLastDayOfMonth,
   setDate,
@@ -107,4 +108,36 @@ export function rollForward(schedule: ChargeSchedule, today: IsoDate): IsoDate {
   const now = parseIsoDate(today);
   if (!isBefore(first, now)) return schedule.nextChargeDate;
   return toIsoDate(chargeAfter(schedule, first, cyclesUntil(schedule, first, now)));
+}
+
+/**
+ * Every charge date from `from` to `to`, both days included, earliest first. A plan
+ * charged weekly or every few days appears once for each of its charges.
+ *
+ * Charges are counted from `schedule.nextChargeDate` with the same rules as `rollForward`,
+ * so the dates are month-end safe (Jan 31, Feb 28, Mar 31). `nextChargeDate` is the first
+ * charge there is: no date before it is ever returned, even when `from` is earlier. When it
+ * is before `from`, whole cycles are skipped to reach the first charge on or after `from`.
+ *
+ * Returns an empty list when `to` is before `from`. Throws a RangeError for dates that are
+ * not `YYYY-MM-DD` or a custom cycle without a valid `intervalDays`.
+ */
+export function chargeDatesBetween(
+  schedule: ChargeSchedule,
+  from: IsoDate,
+  to: IsoDate,
+): IsoDate[] {
+  const first = parseIsoDate(schedule.nextChargeDate);
+  const start = parseIsoDate(from);
+  const end = parseIsoDate(to);
+
+  const dates: IsoDate[] = [];
+  let count = isBefore(first, start) ? cyclesUntil(schedule, first, start) : 0;
+  let date = chargeAfter(schedule, first, count);
+  while (!isAfter(date, end)) {
+    dates.push(toIsoDate(date));
+    count += 1;
+    date = chargeAfter(schedule, first, count);
+  }
+  return dates;
 }
