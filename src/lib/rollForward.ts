@@ -37,8 +37,12 @@ function isMonthBased(cycle: Cycle): cycle is MonthBasedCycle {
   return cycle in MONTHS_PER_CYCLE;
 }
 
-/** Days between charges for cycles that repeat every fixed number of days. */
-function intervalInDays(schedule: ChargeSchedule): number {
+/**
+ * Days between charges for the cycles that repeat every fixed number of days: 7 for weekly,
+ * `intervalDays` for custom. Throws a RangeError for a custom cycle without a valid
+ * `intervalDays`. Month-based cycles have no fixed number of days and must not be asked.
+ */
+export function intervalInDays(schedule: ChargeSchedule): number {
   if (schedule.cycle === 'weekly') return DAYS_PER_WEEK;
   const { intervalDays } = schedule;
   if (intervalDays === undefined || !Number.isInteger(intervalDays) || intervalDays < 1) {
@@ -53,6 +57,16 @@ function billingDay(schedule: ChargeSchedule, first: Date): number {
   if (schedule.startDate === undefined) return day;
   const startDay = getDate(parseIsoDate(schedule.startDate));
   return isLastDayOfMonth(first) ? Math.max(day, startDay) : day;
+}
+
+/**
+ * The day of the month a monthly, quarterly or yearly plan really bills on, from 1 to 31.
+ * It can be later than the day in `nextChargeDate`: a plan billed on the 31st that is
+ * stored as Feb 28 still bills on the 31st (see `ChargeSchedule.startDate`). In a month
+ * that is too short for it, the charge falls on the last day of that month instead.
+ */
+export function billingDayOfMonth(schedule: ChargeSchedule): number {
+  return billingDay(schedule, parseIsoDate(schedule.nextChargeDate));
 }
 
 /**
