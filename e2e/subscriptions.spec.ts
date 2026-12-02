@@ -1,43 +1,6 @@
-import { expect, test as base, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import { dateInDays, expect, pageHeading, test } from './support';
 
-/**
- * Every test here also fails if the browser console shows an error, a request fails, or
- * anything is requested from another origin while it runs.
- */
-const test = base.extend<{ problems: string[] }>({
-  problems: [
-    async ({ page, baseURL }, use) => {
-      const appOrigin = new URL(baseURL ?? 'http://localhost').origin;
-      const problems: string[] = [];
-      page.on('console', (message) => {
-        if (message.type() === 'error') problems.push(`console error: ${message.text()}`);
-      });
-      page.on('pageerror', (error) => problems.push(`uncaught error: ${error.message}`));
-      page.on('response', (response) => {
-        if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`);
-      });
-      page.on('request', (request) => {
-        const url = new URL(request.url());
-        if (url.protocol.startsWith('http') && url.origin !== appOrigin) {
-          problems.push(`request to another origin: ${request.url()}`);
-        }
-      });
-      await use(problems);
-      expect(problems).toEqual([]);
-    },
-    { auto: true },
-  ],
-});
-
-/** A date `days` from today as YYYY-MM-DD, on the same calendar the browser uses. */
-function dateInDays(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() + days);
-  const pad = (value: number) => String(value).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
-}
-
-const pageHeading = (page: Page) => page.getByRole('heading', { level: 1 });
 const list = (page: Page) => page.getByRole('list', { name: 'Subscriptions' });
 const rows = (page: Page) => list(page).getByRole('listitem');
 const row = (page: Page, name: string): Locator =>
