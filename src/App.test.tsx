@@ -279,16 +279,13 @@ describe('welcome screen', () => {
 });
 
 describe('placeholder screens', () => {
-  it.each(['/', '/calendar', '/import', '/insights', '/settings'])(
-    '%s says what is coming',
-    (path) => {
-      renderAt(path);
-      const comingSoon = screen.getByRole('region', { name: 'Coming soon' });
-      expect(within(comingSoon).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
-    },
-  );
+  it.each(['/calendar', '/import', '/insights', '/settings'])('%s says what is coming', (path) => {
+    renderAt(path);
+    const comingSoon = screen.getByRole('region', { name: 'Coming soon' });
+    expect(within(comingSoon).getAllByRole('listitem').length).toBeGreaterThanOrEqual(3);
+  });
 
-  it.each(['/subscriptions', '/subscriptions/new', '/welcome'])(
+  it.each(['/', '/subscriptions', '/subscriptions/new', '/welcome'])(
     '%s is no longer a placeholder',
     (path) => {
       renderAt(path);
@@ -307,13 +304,14 @@ describe('placeholder screens', () => {
     expect(pageHeading()).toBe('Subscriptions');
   });
 
-  it('links from the dashboard to the welcome page', async () => {
+  it('links from the empty dashboard to the welcome page and its demo data', async () => {
     const user = userEvent.setup();
     renderAt('/');
 
-    await user.click(screen.getByRole('link', { name: 'See the welcome page' }));
+    await user.click(await screen.findByRole('link', { name: 'Try it with demo data' }));
 
     expect(pageHeading()).toBe('Welcome to Renewly');
+    expect(screen.getByRole('button', { name: 'Load demo data' })).toBeInTheDocument();
   });
 
   it('offers a way home from an address that does not exist', async () => {
